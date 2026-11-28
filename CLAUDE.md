@@ -139,6 +139,9 @@ the latest release.
 - Start sessions **only on a parking with a dated PLN 0.00 quote** for that vehicle, checked right before the start:
   Ostrów Wlkp. III by default, else a `search`-found Biedronka inside its free window (once per 4 h per parking:
   rotate). See "Test parkings" in `docs/API-NOTES.md`.
+- **Countries on the map**: `CountriesByZone` in `Live/FreeOptionsContractTests.cs` lists the countries with parkings
+  (by time zone). When the test prints `WARNING: parkings in a new time zone/country` or fails on a missing one,
+  check the map and update that list (and the date in its comment).
 - **Live tests focus on free options** and never rely on paid behaviour or a grace period (assume none: a paid start
   costs its quote). "Biedronka" is the example query for parkings that come with free time; search for them, never
   hard-code one. Paid checks only by hand, with the user's OK each time.

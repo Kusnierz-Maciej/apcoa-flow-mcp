@@ -162,23 +162,46 @@ public class FreeOptionsContractTests
         await Assert.That(labels[2]).Contains("day", StringComparison.OrdinalIgnoreCase);
     }
 
-    [Test]
-    public async Task Every_parking_on_the_map_has_a_time_zone()
+    /// <summary>
+    /// The countries with parkings on the map today, by their time zone (one zone per country here). UPDATE THIS LIST
+    /// when APCOA Flow adds or leaves a country: a new one shows as a WARNING in the test output, a missing one fails
+    /// the test (CLAUDE.md, "Live API tests"). Last checked 2026-11-28 (5,504 pins).
+    /// </summary>
+    private static readonly Dictionary<string, string> CountriesByZone = new()
     {
-        // The map answers every pin in a box (zoom doesn't matter): all of Europe in one call (~5,500 pins, 2026-11-28).
-        // Each pin's zone comes from its coordinates, offline — times are shown in the parking's zone.
+        ["Europe/Warsaw"] = "PL", ["Europe/Stockholm"] = "SE", ["Europe/Oslo"] = "NO", ["Europe/Copenhagen"] = "DK",
+        ["Europe/London"] = "GB", ["Europe/Rome"] = "IT", ["Europe/Vienna"] = "AT", ["Europe/Berlin"] = "DE",
+    };
+
+    [Test]
+    public async Task The_map_shows_parkings_in_every_country_and_each_has_a_time_zone()
+    {
+        // The map answers every pin in a box (zoom doesn't matter): all of Europe in one call (~1 s). Each pin's zone
+        // comes from its coordinates, offline (~30 ms for all) — times are shown in the parking's zone. This also
+        // notices if the zoomed-out map stops returning all parkings (a country goes missing).
         var pins = await LiveApi.Api.GetSpacesByBoundingBoxAsync(new BoundingBoxQuery
         {
             SwLatitude = 34, SwLongitude = -25, NeLatitude = 72, NeLongitude = 45, Zoom = 3,
         });
         var located = pins.Where(p => p.Coordinates is not null).ToList();
-        await Assert.That(located.Count).IsGreaterThan(1000).Because("the Europe-wide map holds thousands of parkings");
+        var zoned = located.Select(p => (Pin: p, Zone: ParkingTimeZones.At(p.Coordinates!.Latitude, p.Coordinates.Longitude))).ToList();
+        var unknown = zoned.Where(z => z.Zone is null).Select(z => z.Pin.Name).ToList();
+        var atSea = zoned.Where(z => z.Zone is { } tz && ParkingTimeZones.IsAtSea(tz.Id))
+            .Select(z => $"{z.Pin.Name} ({z.Pin.Coordinates!.Latitude}, {z.Pin.Coordinates.Longitude})").ToList();
+        var perZone = zoned.Where(z => z.Zone is { } tz && !ParkingTimeZones.IsAtSea(tz.Id))
+            .GroupBy(z => z.Zone!.Id).ToDictionary(g => g.Key, g => g.Count());
 
-        var zones = located.Select(p => (p.Name, Zone: ParkingTimeZones.At(p.Coordinates!.Latitude, p.Coordinates.Longitude))).ToList();
-        var unresolved = zones.Where(z => z.Zone is null).Select(z => z.Name).Take(10).ToList();
+        Console.WriteLine($"{pins.Count} pins: " + string.Join(", ", perZone.OrderBy(z => z.Key).Select(z => $"{z.Key}={z.Value}")) +
+                          (atSea.Count > 0 ? $"; at sea, shown in UTC (wrong coordinates?): {string.Join("; ", atSea)}" : ""));
+        foreach (var zone in perZone.Keys.Where(z => !CountriesByZone.ContainsKey(z)))
+            Console.WriteLine($"WARNING: parkings in a new time zone/country: {zone} ({perZone[zone]} pins) — add it to CountriesByZone.");
 
-        await Assert.That(unresolved).IsEmpty().Because("every parking needs a zone this system knows");
-        await Assert.That(zones.Select(z => z.Zone!.Id)).Contains("Europe/Warsaw");
+        var missing = CountriesByZone.Where(c => !perZone.ContainsKey(c.Key)).Select(c => $"{c.Value} ({c.Key})").ToList();
+        await Assert.That(missing).IsEmpty()
+            .Because("every country with parkings today must still show on the zoomed-out map (or update CountriesByZone)");
+        await Assert.That(unknown).IsEmpty().Because("every zone the lookup gives must be known to this system");
+        await Assert.That(atSea.Count).IsLessThanOrEqualTo(Math.Max(10, located.Count / 100))
+            .Because("only a few pins may have coordinates at sea (they're shown in UTC)");
     }
 
     // The price section's rows as money, found by shape (every row a price), not by name.

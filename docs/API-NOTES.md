@@ -206,7 +206,7 @@ Free options, read-only (`FreeOptionsContractTests`):
 | Map pins carry closed outlines | `Map_pins_carry_closed_outlines` |
 | Search `distance` is in kilometres | `Search_distance_is_in_kilometres` |
 | `spaces/{id}?priceOptions=…`: one row per distinct hour asked, in the asked order, each = the dated quote for that stay | `Price_options_rows_come_in_the_asked_order_and_equal_the_quotes` |
-| The map answers every pin in a Europe-wide box, with coordinates, and each resolves to a known time zone (offline, from coordinates) | `Every_parking_on_the_map_has_a_time_zone` |
+| The zoomed-out map answers every pin in a Europe-wide box: parkings in every country of `CountriesByZone` (fails if one is missing, warns about a new one), each resolving to a time zone from its coordinates (a few pins have wrong, at-sea coordinates — 3 on 2026-11-28 — and are shown in UTC) | `The_map_shows_parkings_in_every_country_and_each_has_a_time_zone` |
 | The display labels still look as expected: "…hour…" for hours 1–2, "…day…" for hour 24 (loose: catches a wording change; nothing is computed from them) | `Price_row_labels_still_read_as_hours_and_a_day` |
 
 One free cycle per run (`SessionContractTests.Free_session_lifecycle`, on Ostrów or a Biedronka with a dated 0.00
