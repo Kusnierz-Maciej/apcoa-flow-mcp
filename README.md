@@ -16,7 +16,7 @@ Unofficial MCP server for [APCOA Flow](https://www.apcoa.pl/krotkotrwale-parkowa
 > **Coming in 2.0.0** (new API, new accounts; some tools are renamed or removed):
 > - **Every APCOA Flow country**: parkings in Poland, Sweden, Norway, Denmark, Italy, Austria, Germany and the UK, with
 >   prices in their own currency (PLN, EUR, SEK, NOK, DKK, GBP) exactly as APCOA quotes them, and times in the
->   **parking's local time** wherever you are (history in UTC, labelled).
+>   **parking's local time** wherever you are, history included.
 > - **`find_parkings`** (was `find_parking`): APCOA's own search — brand ("Biedronka"), town ("Tromsø"), street,
 >   postcode or location code — and/or near a position. Nearest first, measured to the **parking's outline** on the map when it has
 >   one ("you are inside it"). Each of the first results gets a **short price summary**: its free time, then the prices
