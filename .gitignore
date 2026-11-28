@@ -25,3 +25,9 @@ TestResults/
 # ApcoaFlow.Sandbox dump output (contains live tokens — never commit)
 src/ApcoaFlow.Sandbox/out/
 
+
+# Recon (docs/RECON.md): downloaded APKs / web builds and raw captures (HARs carry live tokens) — never commit
+tools/recon/work/
+tools/recon/captures/
+*.har
+__pycache__/

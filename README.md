@@ -248,6 +248,8 @@ The Inspector's CLI mode (scripted `tools/list --strict`, tool calls) is describ
 To see exactly what goes over the wire, use the diagnostic sandbox — see `CLAUDE.md`
 (`dotnet run --project src/ApcoaFlow.Sandbox`). Write tests only on a parking with a dated 0.00 quote for
 the test car (see "Test parkings" in [`docs/API-NOTES.md`](docs/API-NOTES.md)); any other start can cost money.
+When APCOA changes its API or ships a new app version, [`docs/RECON.md`](docs/RECON.md) covers how to find out what
+changed (capturing the web app, reading HARs, diffing the app's code; tools in `tools/recon/`).
 
 Claude Code config (`.mcp.json` in the project root or `~/.claude/mcp.json`):
 

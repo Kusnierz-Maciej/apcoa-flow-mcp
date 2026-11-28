@@ -41,11 +41,18 @@ path at the end — read the `.http` files there to analyse the issue.
   scenario carries a WHAT/WHY/FOUND doc header; write findings as **dated** lines (`FOUND (2026-11-27): …`) so it's
   clear when the API last behaved that way. All read-only so far: `login` (password + refresh grants, e-mail and phone),
   `account` (profile, vehicles, payment methods, sessions, history), `find-parkings` (search, bounding box, parking
-  details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`), `countries` (one parking per country: currency, rules, payment), `expired-token` (~66 min, run in the background).
+  details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`),
+  `countries` (one parking per country: currency, rules, payment), `free-candidates` (parkings free right now for the
+  test car, and for how long: finds a new test parking), `paid-candidates` (cheap parkings that charge now, quotes
+  only), `expired-token` (~66 min, run in the background).
 - **When the web app knows a flow we haven't seen**, drive it in the Chrome DevTools MCP: sign in with
   `tools/chrome/login-inject.sh` (manual sign-in there fails on the bot check; the script's header has the steps),
   turn on `guard.js` (blocks writes), capture the calls, then write a sandbox scenario that replays them through
   the client. The scenario is what we keep.
+- **When APCOA changes the API or ships a new app version**, follow [`docs/RECON.md`](docs/RECON.md): which method
+  to use when, HAR reading (`tools/recon/web/har.py`; never load a HAR whole), reading the app's code
+  (`endpoints.py` on the web build, `extract.sh` on the APK) and diffing against the committed baselines in
+  `tools/recon/extract/`. Raw captures go to the gitignored `tools/recon/captures/` and `tools/recon/work/`.
 - The dump handler is attached as the innermost handler on both the BFF and the auth-server clients via the
   optional `configureClient` hook on `AddApcoaFlowApiClient`, so it captures each physical send — including logins,
   refreshes and the auth handler's retry after a refused token.
@@ -124,8 +131,8 @@ Every change that affects behaviour, tools, settings, tests or findings updates 
 in the same change — not just the obvious one. Before committing, check each of them against the change:
 `README.md` (tool table, known limitations, settings, tests), `docs/MCP-TOOLS.md` (inputs, outputs, examples),
 `docs/API-NOTES.md` (dated findings, "Contracts guarded by live tests", "Trusted, not tested"),
-`docs/OPENTELEMETRY.md` (tags, outcomes), this `CLAUDE.md`, and `.claude/skills/*/SKILL.md`. Outside this repo: the
-guidelines (unofficial-mcp-framework) for new patterns, and the recon repo's plan and draft skill
+`docs/OPENTELEMETRY.md` (tags, outcomes), `docs/RECON.md` (recon methods and tools), this `CLAUDE.md`, and
+`.claude/skills/*/SKILL.md`. Outside this repo: the guidelines (unofficial-mcp-framework) for new patterns, and the recon repo's plan and draft skill
 (`docs/skill-apcoa-parking-2.0.md`) for tool changes. A quick check: `git grep` the old names and wording across
 `'*.md'`.
 

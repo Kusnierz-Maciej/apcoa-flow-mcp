@@ -182,6 +182,25 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
   - Works for a running pre-pay session (`isSessionActive: true`); a running **post-pay** one is `404 SessionNotFound`.
   - `endDate` is the real stop time for post-pay, but stays the **planned** end for pre-pay even after an early stop.
 
+## Seen, not used
+
+The app knows many more endpoints than the server calls. All 122 calls of the web build 26.12.1 are listed, with
+their parameters, body keys and response keys as read from the code (**[static]**: not all seen on the wire), in
+[`tools/recon/extract/web-26.12.1/endpoints.md`](../tools/recon/extract/web-26.12.1/endpoints.md). How to refresh
+it for a new version: [RECON.md](RECON.md). Candidates for future tools:
+
+| Area | Endpoints | Known so far |
+|---|---|---|
+| Duration presets | `prices/lengthOfStayPresets?spaceId&licensePlateId[&startDate]` (or `sessionId`) → `{presetItems, allowedPSPs}` | Never answered (20–30 s, several tries, 2026-11-27/28) on parkings with `hasLengthOfStayPreset: false`, which is all we tried. Try one with `true`. |
+| Promo codes | `sessions/applyPromoCode/{sessionId}` `{promoCode}` → `{claimed…}` | [static] only. |
+| EV charging | `evChargers/{spaceId}?licensePlateId&paymentChoice&promoCode`, `sessions/startCharging`, `sessions/stopCharging/{id}` | [static] only; details carry `canStartCharging`. |
+| Passes, vouchers, subscriptions | `benefits…` (claim / cancel / list), `subscriptionsHistory` | `benefits` and `subscriptionsHistory` → `[]` on the test accounts (2026-11-27). |
+| Pre-booking | `prices/preBooking`, `benefits/claimPreBooking` | `prices/preBooking` with a quote's query → `400 ValidationError` (2026-11-28); details carry `hasPrebooking`. |
+| Receipts | `receipts/resendItrust`; history detail `receiptUrls` | [static] only. |
+| Vehicles | `vehicles/create`, `validateLicensePlate`, `updateDescription/{id}`, `DELETE vehicles/{id}` | [static] only. |
+| Notifications | `users/notificationsSetting`, `users/updateNotificationsSetting` | [static] only. |
+| Anonymous scan & pay | `startAnonymousParking`, `extendAnonymousParking`, … | Out of scope (no account; Turnstile-protected). |
+
 ## Test parkings
 
 Tests focus on **free options**; no test relies on paid behaviour or a grace period. Write tests (start / extend /
@@ -192,6 +211,10 @@ minutes.
 |---|---|---|---|
 | Targowiska Miejskie Ostrów Wlkp. III, ul. Grabowska 29a, Ostrów Wielkopolski | `c9a52a81-3c6f-4ddc-9879-21a9ad0e4cc8` | `22941` | Always, **except Saturday 06:00–15:00** (Europe/Warsaw). Pre-pay. |
 | Any parking found with the query **"Biedronka"** (shop parkings that come with free time; search with a position) | — | — | The first 1.5 h (= its usual stay), **once per 4 h per parking**: rotate. Pre-pay. Never hard-code one. |
+
+When neither is free, the sandbox scenario `free-candidates` lists parkings with a dated 0.00 quote right now and for how
+long (2026-11-28, Saturday 23:36: 13 of 20, among them Cmentarz Ostrów Wlkp. ul. Wysocka and two church parkings ≥ 24 h,
+Piaseczno ul. Powstańców Warszawy 11cd ≥ 4 h, Lidl Augustów 90 min). Check a candidate in daytime too.
 
 ## Contracts guarded by live tests
 

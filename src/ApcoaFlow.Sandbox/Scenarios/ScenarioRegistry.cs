@@ -11,6 +11,7 @@ public static class ScenarioRegistry
         new QuotesScenario(),
         new ExpiredTokenScenario(),
         new PaidCandidatesScenario(),
+        new FreeCandidatesScenario(),
         new ParkingPricingScenario(),
         new CountriesScenario(),
     ];

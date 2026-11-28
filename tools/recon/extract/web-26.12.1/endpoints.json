@@ -1,0 +1,1902 @@
+[
+{
+"method": "POST",
+"path": "/api/v1/auth/token/sMS",
+"query": null,
+"body": null,
+"bodyFn": "doV",
+"bodyKeys": [
+"pkceToken",
+"phoneNumber",
+"authorizationCode"
+],
+"resFn": "cGw",
+"resKeys": [
+"termsNeedToBeAccepted",
+"pkceToken",
+"token",
+"email"
+],
+"fn": "Zm"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/token/password",
+"query": null,
+"body": null,
+"bodyFn": "doR",
+"bodyKeys": [
+"pkceToken",
+"phoneNumber",
+"dialCode",
+"password",
+"migratedCountryCode"
+],
+"resFn": "cGw",
+"resKeys": [
+"termsNeedToBeAccepted",
+"pkceToken",
+"token",
+"email"
+],
+"fn": "Zl"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/token/faToken",
+"query": null,
+"body": [
+"faToken"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cTu",
+"resKeys": [
+"accessToken",
+"refreshToken",
+"accessTokenExpiresIn"
+],
+"fn": "Zk"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/acceptTerms",
+"query": null,
+"body": null,
+"bodyFn": "cTk",
+"bodyKeys": [
+"pkceToken",
+"phoneNumber",
+"email"
+],
+"resFn": "cTl",
+"resKeys": [
+"accessToken",
+"refreshToken"
+],
+"fn": "Zf"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/completeRegistration",
+"query": null,
+"body": null,
+"bodyFn": "cTk",
+"bodyKeys": [
+"pkceToken",
+"phoneNumber",
+"email"
+],
+"resFn": "cTl",
+"resKeys": [
+"accessToken",
+"refreshToken"
+],
+"fn": "Zg"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/token/smsPasswordReset",
+"query": null,
+"body": null,
+"bodyFn": "doY",
+"bodyKeys": [
+"pkceToken",
+"dialCode",
+"phoneNumber",
+"authorizationCode",
+"password"
+],
+"resFn": "cGw",
+"resKeys": [
+"termsNeedToBeAccepted",
+"pkceToken",
+"token",
+"email"
+],
+"fn": "Zn"
+},
+{
+"method": "POST",
+"path": "/api/v1/auth/setPassword",
+"query": null,
+"body": [
+"oldPassword",
+"password"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "MS"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits",
+"query": null,
+"body": [
+"subTypes"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "O0"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "Ch"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/benefits/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUI",
+"resKeys": null,
+"fn": "VL"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/{a}/availableSubscriptions",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUI",
+"resKeys": null,
+"fn": "O5"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/availableSubscriptionDetails/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dos",
+"resKeys": [
+"id",
+"title",
+"description",
+"totalPrice",
+"spaces",
+"priceItems",
+"allowedPSPs"
+],
+"fn": "O3"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/availableContracts/{b}",
+"query": null,
+"body": [
+"contractVoucher"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dor",
+"resKeys": null,
+"fn": "O2"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/availableContractDetails/{a}",
+"query": null,
+"body": [
+"contractStart",
+"contractVoucher",
+"promoCode",
+"selectedSpots"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dor",
+"resKeys": null,
+"fn": "O1"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimSubscription/{b}",
+"query": null,
+"body": null,
+"bodyFn": "doB",
+"bodyKeys": [
+"paymentMethodId",
+"licensePlates",
+"companyBillingAddressId"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zu"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimPreBooking",
+"query": null,
+"body": null,
+"bodyFn": "doA",
+"bodyKeys": [
+"spaceId",
+"arrival",
+"departure",
+"paymentMethodId",
+"licensePlateId",
+"companyBillingAddressId"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zt"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimContract/{b}",
+"query": null,
+"body": null,
+"bodyFn": "doy",
+"bodyKeys": [
+"paymentMethodId",
+"voucherCode",
+"numberOfParkingSpaces",
+"licensePlates",
+"employeeId",
+"autoRenew",
+"startDate",
+"promoCode",
+"contractApprovalCorrelationId",
+"companyBillingAddressId"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "MT"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/pending/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dov",
+"resKeys": [
+"cancelationInfo",
+"refundAmount",
+"adminFee",
+"description"
+],
+"fn": "Oc"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/retrieveCancelOffer/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dov",
+"resKeys": [
+"cancelationInfo",
+"refundAmount",
+"adminFee",
+"description"
+],
+"fn": "Od"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/benefits/cancelSubscription/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "VM"
+},
+{
+"method": "PUT",
+"path": "/api/v1/benefits/updatePaymentMethod/{a}",
+"query": null,
+"body": [
+"paymentMethodId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "a_4"
+},
+{
+"method": "PUT",
+"path": "/api/v1/benefits/updateAutoRenew/{a}",
+"query": null,
+"body": [
+"autoRenew"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "a_2"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/voucher/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "Oe"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/invitation/{a}",
+"query": null,
+"body": [
+"idType"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGn",
+"resKeys": null,
+"fn": "Ob"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/feide",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUK",
+"resKeys": null,
+"fn": "O7"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/feide/{a0}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTm",
+"resKeys": [
+"canEditVehicles",
+"vehiclesLimit",
+"terms",
+"content"
+],
+"fn": "O8"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/hc",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTm",
+"resKeys": [
+"canEditVehicles",
+"vehiclesLimit",
+"terms",
+"content"
+],
+"fn": "Oa"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/avinor",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTm",
+"resKeys": [
+"canEditVehicles",
+"vehiclesLimit",
+"terms",
+"content"
+],
+"fn": "O4"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/cPS",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUJ",
+"resKeys": null,
+"fn": "O6"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimGeneric/{b}",
+"query": null,
+"body": [
+"licensePlates"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Zr"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimVoucher/{b}",
+"query": null,
+"body": [
+"licensePlates"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Zv"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimHc/{b}",
+"query": null,
+"body": [
+"licensePlates"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Zs"
+},
+{
+"method": "GET",
+"path": "/api/v1/benefits/getAvinorEmployerOptions/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "O9"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimAvinor",
+"query": null,
+"body": null,
+"bodyFn": "dow",
+"bodyKeys": [
+"airportIcaoCode",
+"employer",
+"keyCardId",
+"lastName",
+"licensePlates"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zo"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimFeide",
+"query": null,
+"body": null,
+"bodyFn": "doz",
+"bodyKeys": [
+"authorizationCode",
+"universityId",
+"licensePlates"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zq"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/claimCPS",
+"query": null,
+"body": null,
+"bodyFn": "dox",
+"bodyKeys": [
+"employeeId",
+"benefactorId",
+"validator"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zp"
+},
+{
+"method": "PUT",
+"path": "/api/v1/benefits/updateLicensePlates/{a}",
+"query": null,
+"body": [
+"licensePlates"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "bUO",
+"resKeys": null,
+"fn": "a_3"
+},
+{
+"method": "POST",
+"path": "/api/v1/benefits/openDoor/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUO",
+"resKeys": null,
+"fn": "Zw"
+},
+{
+"method": "GET",
+"path": "/api/v1/companyBillingAddresses",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bUO",
+"resKeys": null,
+"fn": "Oj"
+},
+{
+"method": "POST",
+"path": "/api/v1/companyBillingAddresses/create",
+"query": null,
+"body": null,
+"bodyFn": "doD",
+"bodyKeys": [
+"companyName",
+"address",
+"vatNumber",
+"email",
+"isDefault",
+"countryCode"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "Zx"
+},
+{
+"method": "PUT",
+"path": "/api/v1/companyBillingAddresses/{a}",
+"query": null,
+"body": null,
+"bodyFn": "doE",
+"bodyKeys": [
+"companyName",
+"address",
+"vatNumber",
+"email",
+"countryCode"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "a_5"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/companyBillingAddresses/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "VN"
+},
+{
+"method": "POST",
+"path": "/api/v1/companyBillingAddresses/setDefault/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Zy"
+},
+{
+"method": "GET",
+"path": "/api/v1/corporates",
+"query": null,
+"body": [
+"query"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Ok"
+},
+{
+"method": "GET",
+"path": "/api/v1/corporates/vehicles",
+"query": null,
+"body": [
+"claimId"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doG",
+"resKeys": [
+"space",
+"id",
+"name",
+"address",
+"tariffCode",
+"overviewItems",
+"description",
+"chargers",
+"priceItems",
+"canPayByInvoice",
+"allowedPSPs",
+"disclaimer",
+"promocode"
+],
+"fn": "Ol"
+},
+{
+"method": "POST",
+"path": "/api/v1/corporates/apply",
+"query": null,
+"body": null,
+"bodyFn": "dop",
+"bodyKeys": [
+"benefactorId",
+"employeeId",
+"firstName",
+"lastName",
+"email"
+],
+"resFn": "doG",
+"resKeys": [
+"space",
+"id",
+"name",
+"address",
+"tariffCode",
+"overviewItems",
+"description",
+"chargers",
+"priceItems",
+"canPayByInvoice",
+"allowedPSPs",
+"disclaimer",
+"promocode"
+],
+"fn": "Zz"
+},
+{
+"method": "GET",
+"path": "/api/v1/evChargers/{d}",
+"query": null,
+"body": [
+"licensePlateId",
+"paymentChoice",
+"promoCode"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doG",
+"resKeys": [
+"space",
+"id",
+"name",
+"address",
+"tariffCode",
+"overviewItems",
+"description",
+"chargers",
+"priceItems",
+"canPayByInvoice",
+"allowedPSPs",
+"disclaimer",
+"promocode"
+],
+"fn": "GD"
+},
+{
+"method": "GET",
+"path": "/api/v1/paymentMethods",
+"query": null,
+"body": [
+"spaceId"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "GM"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/paymentMethods/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "VO"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/startVippsPaymentSubscription",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZD"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/startStripePaymentSubscription",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZC"
+},
+{
+"method": "GET",
+"path": "/api/v1/paymentMethods/startNmiPaymentSubscription",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "Ov"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/finalizeNmiPaymentSubscription",
+"query": null,
+"body": null,
+"bodyFn": "doO",
+"bodyKeys": [
+"paymentToken",
+"threeDSecureData",
+"paymentSource",
+"firstName",
+"lastName",
+"googlePayTokenType",
+"googlePayAuthMethod"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "ZA"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/finalizePaymentSubscription",
+"query": null,
+"body": [
+"subscriptionId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "MU"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/setDefault/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "MV"
+},
+{
+"method": "POST",
+"path": "/api/v1/paymentMethods/setDefaultHostedCheckout",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZB"
+},
+{
+"method": "POST",
+"path": "/api/v1/payments/payForSession/{b}",
+"query": null,
+"body": [
+"paymentMethodId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZG"
+},
+{
+"method": "POST",
+"path": "/api/v1/payments/oneTimeStripePaymentForSession/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZE"
+},
+{
+"method": "POST",
+"path": "/api/v1/payments/payForSubscription/{b}",
+"query": null,
+"body": [
+"paymentMethodId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cTp",
+"resKeys": null,
+"fn": "ZH"
+},
+{
+"method": "GET",
+"path": "/api/v1/prices",
+"query": [
+"Duration",
+"EndDate",
+"LicensePlateId",
+"PaymentChoice",
+"PriceRequestIdentifier",
+"Promocode",
+"SpaceId",
+"StartDate",
+"TariffPeriodId",
+"TicketNumber"
+],
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTp",
+"resKeys": null,
+"fn": "w_"
+},
+{
+"method": "GET",
+"path": "/api/v1/prices/lengthOfStayPresets",
+"query": null,
+"body": [
+"licensePlateId",
+"sessionId",
+"spaceId",
+"startDate"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doK",
+"resKeys": [
+"presetItems",
+"allowedPSPs"
+],
+"fn": "GN"
+},
+{
+"method": "GET",
+"path": "/api/v1/prices/updatedPrice",
+"query": null,
+"body": [
+"duration",
+"endDate",
+"priceRequestIdentifier",
+"promoCode",
+"sessionId",
+"ticketNumber"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTp",
+"resKeys": null,
+"fn": "Oy"
+},
+{
+"method": "GET",
+"path": "/api/v1/prices/preBooking",
+"query": [
+"Arrival",
+"Departure",
+"SpaceId"
+],
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doS",
+"resKeys": [
+"priceItems",
+"totalPrice",
+"arrival",
+"departure",
+"paidMinutes",
+"maxDurationMinutes"
+],
+"fn": "Ox"
+},
+{
+"method": "POST",
+"path": "/api/v1/receipts/resendItrust",
+"query": null,
+"body": null,
+"bodyFn": "doI",
+"bodyKeys": [
+"payableId",
+"email",
+"paymentType"
+],
+"resFn": "bV_",
+"resKeys": null,
+"fn": "ZI"
+},
+{
+"method": "GET",
+"path": "/api/v1/rfids",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bV_",
+"resKeys": null,
+"fn": "OC"
+},
+{
+"method": "POST",
+"path": "/api/v1/rfids",
+"query": null,
+"body": [
+"description",
+"serialNumber"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cTq",
+"resKeys": [
+"id",
+"serialNumber",
+"description"
+],
+"fn": "ZJ"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/rfids/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doW",
+"resKeys": [
+"spaces",
+"chargers",
+"places"
+],
+"fn": "VP"
+},
+{
+"method": "GET",
+"path": "/api/v1/search",
+"query": null,
+"body": [
+"isCharging",
+"isParking",
+"latitude",
+"longitude",
+"query",
+"size"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doW",
+"resKeys": [
+"spaces",
+"chargers",
+"places"
+],
+"fn": "GP"
+},
+{
+"method": "GET",
+"path": "/api/v1/search/searchContractSpaces",
+"query": null,
+"body": [
+"latitude",
+"longitude",
+"query",
+"size",
+"voucher"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTs",
+"resKeys": [
+"spaces"
+],
+"fn": "GQ"
+},
+{
+"method": "GET",
+"path": "/api/v1/search/searchLatePaySpaces",
+"query": null,
+"body": [
+"latitude",
+"longitude",
+"query",
+"size"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTs",
+"resKeys": [
+"spaces"
+],
+"fn": "OD"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessions",
+"query": [
+"Latitude",
+"Longitude"
+],
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTt",
+"resKeys": [
+"id",
+"status",
+"pendingId",
+"clientSecret",
+"prepaymentMode",
+"publishableKey"
+],
+"fn": "GR"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/startParking",
+"query": null,
+"body": null,
+"bodyFn": "dp1",
+"bodyKeys": [
+"spaceId",
+"licensePlateId",
+"startDate",
+"endDate",
+"paymentMethodId",
+"paymentChoice",
+"extendedSessionId",
+"promoCode",
+"priceRequestIdentifier",
+"tariffPeriodId",
+"companyBillingAddressId",
+"isPreBooked"
+],
+"resFn": "cTt",
+"resKeys": [
+"id",
+"status",
+"pendingId",
+"clientSecret",
+"prepaymentMode",
+"publishableKey"
+],
+"fn": "MW"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/startAnonymousParking",
+"query": null,
+"body": null,
+"bodyFn": "dp_",
+"bodyKeys": [
+"spaceId",
+"licensePlate",
+"licensePlateCountryCode",
+"startDate",
+"endDate",
+"paymentChoice",
+"tariffPeriodId",
+"promoCode"
+],
+"resFn": "cTt",
+"resKeys": [
+"id",
+"status",
+"pendingId",
+"clientSecret",
+"prepaymentMode",
+"publishableKey"
+],
+"fn": "ZN"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/extendAnonymousParking",
+"query": null,
+"body": null,
+"bodyFn": "doH",
+"bodyKeys": [
+"sessionId",
+"newEnd",
+"promoCode"
+],
+"resFn": "cTv",
+"resKeys": [
+"status",
+"pendingId",
+"clientSecret",
+"publishableKey",
+"chargeAmount",
+"currency"
+],
+"fn": "ZK"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/setAnonymousSessionEmail",
+"query": null,
+"body": [
+"email",
+"sessionId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZM"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/stopParking/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTo",
+"resKeys": [
+"status",
+"sessionId",
+"failureReason"
+],
+"fn": "ZQ"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/updateParkingDuration",
+"query": null,
+"body": null,
+"bodyFn": "dp7",
+"bodyKeys": [
+"sessionId",
+"newEnd",
+"paymentMethodId",
+"promoCode"
+],
+"resFn": "cTo",
+"resKeys": [
+"status",
+"sessionId",
+"failureReason"
+],
+"fn": "MX"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessions/pending/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTo",
+"resKeys": [
+"status",
+"sessionId",
+"failureReason"
+],
+"fn": "OH"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessions/getAnonymousPendingStatus/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTo",
+"resKeys": [
+"status",
+"sessionId",
+"failureReason"
+],
+"fn": "OF"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/startCharging",
+"query": null,
+"body": null,
+"bodyFn": "dp0",
+"bodyKeys": [
+"chargerId",
+"licensePlateId",
+"paymentMethodId",
+"paymentChoice",
+"endDate",
+"spaceId",
+"promoCode",
+"companyBillingAddressId"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "ZO"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/stopCharging/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZP"
+},
+{
+"method": "POST",
+"path": "/api/v1/sessions/openAnonymousDoor",
+"query": null,
+"body": null,
+"bodyFn": "doQ",
+"bodyKeys": [
+"licensePlate",
+"doorId",
+"facilityId",
+"sessionId"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "ZL"
+},
+{
+"method": "PUT",
+"path": "/api/v1/sessions/applyPromoCode/{b}",
+"query": null,
+"body": null,
+"bodyFn": "doq",
+"bodyKeys": [
+"promoCode",
+"spaceId",
+"licensePlate"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "a_6"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessionsHistory",
+"query": null,
+"body": [
+"end",
+"page",
+"paymentStatus",
+"sessionType",
+"since",
+"size"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGv",
+"resKeys": null,
+"fn": "GS"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessionsHistory/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGv",
+"resKeys": null,
+"fn": "GU"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessionsHistory/anonymous/batch/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bV4",
+"resKeys": null,
+"fn": "GT"
+},
+{
+"method": "GET",
+"path": "/api/v1/sessionsHistory/anonymous/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGv",
+"resKeys": null,
+"fn": "Cr"
+},
+{
+"method": "GET",
+"path": "/api/v1/spaces/{b}",
+"query": null,
+"body": [
+"priceOptions"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bRy",
+"resKeys": null,
+"fn": "GV"
+},
+{
+"method": "GET",
+"path": "/api/v1/spaces/facility/{a}",
+"query": null,
+"body": [
+"priceOptions"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bRy",
+"resKeys": null,
+"fn": "OJ"
+},
+{
+"method": "GET",
+"path": "/api/v1/spaces/facility/{a}/location/{b}",
+"query": null,
+"body": [
+"priceOptions"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bRy",
+"resKeys": null,
+"fn": "OK"
+},
+{
+"method": "GET",
+"path": "/api/v1/spaces/getByBoundingBox",
+"query": [
+"NELatitude",
+"NELongitude",
+"SWLatitude",
+"SWLongitude",
+"Zoom"
+],
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dp2",
+"resKeys": null,
+"fn": "OL"
+},
+{
+"method": "GET",
+"path": "/api/v1/subscriptionsHistory",
+"query": null,
+"body": [
+"page",
+"size"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dp2",
+"resKeys": null,
+"fn": "OO"
+},
+{
+"method": "GET",
+"path": "/api/v1/subscriptionsHistory/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dp2",
+"resKeys": null,
+"fn": "OP"
+},
+{
+"method": "GET",
+"path": "/api/v1/users/profile",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dpb",
+"resKeys": [
+"userId",
+"firstName",
+"lastName",
+"phoneNumber",
+"email",
+"address",
+"status",
+"loginMethods",
+"preferredLanguage",
+"isMarketingOptIn",
+"isTelematicsOptIn",
+"termsToAccept"
+],
+"fn": "GZ"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/users/closeAccount",
+"query": null,
+"body": [
+"latitude",
+"longitude"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "doC",
+"resKeys": [
+"success",
+"closeAccountRejectReasons"
+],
+"fn": "VQ"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/updateName",
+"query": null,
+"body": [
+"firstName",
+"lastName"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "a_a"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/updateEmail",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "FW"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/updateLanguage",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "a_9"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/addOrRefreshPushToken",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTw",
+"resKeys": [
+"parkingEndingReminder",
+"parkingSessions",
+"evSessions",
+"benefits",
+"receiptAsEmail",
+"isMarketingOptIn"
+],
+"fn": "a_7"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/updateNotificationsSetting",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTw",
+"resKeys": [
+"parkingEndingReminder",
+"parkingSessions",
+"evSessions",
+"benefits",
+"receiptAsEmail",
+"isMarketingOptIn"
+],
+"fn": "a_b"
+},
+{
+"method": "GET",
+"path": "/api/v1/users/notificationsSetting",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cTw",
+"resKeys": [
+"parkingEndingReminder",
+"parkingSessions",
+"evSessions",
+"benefits",
+"receiptAsEmail",
+"isMarketingOptIn"
+],
+"fn": "OU"
+},
+{
+"method": "GET",
+"path": "/api/v1/users/settings",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "H_"
+},
+{
+"method": "PUT",
+"path": "/api/v1/users/updateAutoPaymentLimitSetting",
+"query": null,
+"body": [
+"currency",
+"maxAmount"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "a_8"
+},
+{
+"method": "POST",
+"path": "/api/v1/users/upsertUserDevice",
+"query": null,
+"body": null,
+"bodyFn": "dp8",
+"bodyKeys": [
+"deviceId",
+"deviceModel",
+"appVersion",
+"operatingSystem",
+"osVersion"
+],
+"resFn": "dp5",
+"resKeys": [
+"terms"
+],
+"fn": "ZT"
+},
+{
+"method": "POST",
+"path": "/api/v1/users/acceptTerms",
+"query": null,
+"body": [
+"ids"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "dp5",
+"resKeys": [
+"terms"
+],
+"fn": "ZS"
+},
+{
+"method": "GET",
+"path": "/api/v1/users/terms",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dp5",
+"resKeys": [
+"terms"
+],
+"fn": "OV"
+},
+{
+"method": "GET",
+"path": "/api/v1/users/features/{a}",
+"query": [
+"SpaceId",
+"VehicleId"
+],
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "dpa",
+"resKeys": [
+"featureId",
+"enabled",
+"matchedCohorts"
+],
+"fn": "OT"
+},
+{
+"method": "GET",
+"path": "/api/v1/vehicles",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bVi",
+"resKeys": null,
+"fn": "H0"
+},
+{
+"method": "GET",
+"path": "/api/v1/vehicles/licensePlateConflicts",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "bVh",
+"resKeys": null,
+"fn": "OW"
+},
+{
+"method": "POST",
+"path": "/api/v1/vehicles/create",
+"query": null,
+"body": null,
+"bodyFn": "dpc",
+"bodyKeys": [
+"countryCode",
+"licensePlate",
+"description",
+"validTo",
+"companyName",
+"claimId",
+"companyBillingAddressId",
+"forceCreate",
+"isDefault"
+],
+"resFn": "dpd",
+"resKeys": [
+"id",
+"details"
+],
+"fn": "FT"
+},
+{
+"method": "POST",
+"path": "/api/v1/vehicles/validateLicensePlate",
+"query": null,
+"body": [
+"countryCode",
+"licensePlate"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "doM",
+"resKeys": [
+"status",
+"licensePlate",
+"options",
+"optionDetails",
+"message"
+],
+"fn": "ZU"
+},
+{
+"method": "PATCH",
+"path": "/api/v1/vehicles/updateAnprAutoPayment/{c}",
+"query": null,
+"body": [
+"enable",
+"forceEnable"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "MM"
+},
+{
+"method": "PUT",
+"path": "/api/v1/vehicles/updateDescription/{b}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "a_d"
+},
+{
+"method": "PUT",
+"path": "/api/v1/vehicles/updateValidity/{a}",
+"query": null,
+"body": null,
+"bodyFn": "dpg",
+"bodyKeys": [
+"validUntil"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "N6"
+},
+{
+"method": "PUT",
+"path": "/api/v1/vehicles/updateCompanyBillingAddress/{b}",
+"query": null,
+"body": [
+"companyBillingAddressId"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "yc"
+},
+{
+"method": "PUT",
+"path": "/api/v1/vehicles/{a}",
+"query": null,
+"body": null,
+"bodyFn": "dpf",
+"bodyKeys": [
+"countryCode",
+"licensePlate",
+"description"
+],
+"resFn": null,
+"resKeys": null,
+"fn": "a_c"
+},
+{
+"method": "DELETE",
+"path": "/api/v1/vehicles/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "VR"
+},
+{
+"method": "POST",
+"path": "/api/v2/payments/oneTimeVippsPaymentForSession/{a}",
+"query": null,
+"body": null,
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": null,
+"resKeys": null,
+"fn": "ZF"
+},
+{
+"method": "GET",
+"path": "/api/v2/sessionsHistory/anonymous",
+"query": null,
+"body": [
+"countryCode",
+"licensePlate"
+],
+"bodyFn": null,
+"bodyKeys": null,
+"resFn": "cGr",
+"resKeys": [
+"pkceToken",
+"loginType",
+"migratedCountryCode"
+],
+"fn": "OG"
+},
+{
+"method": "POST",
+"path": "/api/v3/auth/initialize",
+"query": null,
+"body": [
+"dialCode",
+"phoneNumber"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGr",
+"resKeys": [
+"pkceToken",
+"loginType",
+"migratedCountryCode"
+],
+"fn": "Zh"
+},
+{
+"method": "POST",
+"path": "/api/v3/auth/resendOtp",
+"query": null,
+"body": [
+"dialCode",
+"phoneNumber"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGr",
+"resKeys": [
+"pkceToken",
+"loginType",
+"migratedCountryCode"
+],
+"fn": "Zj"
+},
+{
+"method": "POST",
+"path": "/api/v3/auth/requestPasswordReset",
+"query": null,
+"body": [
+"dialCode",
+"phoneNumber"
+],
+"bodyFn": "c",
+"bodyKeys": null,
+"resFn": "cGr",
+"resKeys": [
+"pkceToken",
+"loginType",
+"migratedCountryCode"
+],
+"fn": "Zi"
+}
+]
