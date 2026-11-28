@@ -26,7 +26,7 @@ public static class ParkingTimeZones
     /// <summary>True for the zones the lookup gives at sea, outside every country.</summary>
     public static bool IsAtSea(string zoneId) => zoneId is "UTC" or "Etc/UTC" || zoneId.StartsWith("Etc/", StringComparison.Ordinal);
 
-    /// <summary>The zone of a parking at <paramref name="coordinates"/> (UTC at sea), else the app's (Europe/Warsaw).</summary>
+    /// <summary>The zone of a parking at <paramref name="coordinates"/> (UTC at sea), else UTC.</summary>
     public static TimeZoneInfo For(Coordinates? coordinates) =>
-        coordinates is null ? ApcoaFlowEndpoints.AppTimeZone : At(coordinates.Latitude, coordinates.Longitude) ?? ApcoaFlowEndpoints.AppTimeZone;
+        coordinates is null ? ApcoaFlowEndpoints.DefaultTimeZone : At(coordinates.Latitude, coordinates.Longitude) ?? ApcoaFlowEndpoints.DefaultTimeZone;
 }

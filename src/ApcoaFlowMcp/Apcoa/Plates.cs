@@ -3,13 +3,14 @@ using ApcoaFlowApiClient.Models;
 namespace ApcoaFlowMcp.Apcoa;
 
 /// <summary>
-/// License plates as users type them ("abc 123 45") vs as the API stores them ("ABC12345", no spaces): every plate
-/// argument is matched with all whitespace removed, case-insensitively.
+/// License plates as users type them ("abc 123 45", "m-ab 123") vs as the API stores them ("ABC12345"): every plate
+/// argument is matched with spaces, hyphens and dots removed, case-insensitively (German plates are written with a
+/// hyphen, Polish and Nordic ones with or without a space).
 /// </summary>
 public static class Plates
 {
     public static string Normalize(string? plate) =>
-        new string((plate ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
+        new string((plate ?? string.Empty).Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '.' or '·')).ToArray()).ToUpperInvariant();
 
     /// <summary>The account vehicle with this plate, or null.</summary>
     public static Vehicle? Find(IEnumerable<Vehicle> vehicles, string? plate)

@@ -20,7 +20,7 @@ public static class EndTime
 
     /// <summary>Parses <paramref name="text"/> into a UTC end strictly after now, or says why it can't.</summary>
     public static bool TryParse(string text, TimeProvider time, out DateTimeOffset endUtc, out string error) =>
-        TryParse(text, time, ApcoaFlowEndpoints.AppTimeZone, out endUtc, out error);
+        TryParse(text, time, ApcoaFlowEndpoints.DefaultTimeZone, out endUtc, out error);
 
     /// <summary>Parses <paramref name="text"/> in <paramref name="zone"/> (the parking's) into a UTC end strictly after now.</summary>
     public static bool TryParse(string text, TimeProvider time, TimeZoneInfo zone, out DateTimeOffset endUtc, out string error)

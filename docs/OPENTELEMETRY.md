@@ -97,7 +97,7 @@ Each trace is built from four span sources:
 | `results.count` | every read tool: parkings, vehicles, sessions found |
 | `license_plates` / `parking.ids` / `session.ids` | `get_vehicles` / `find_parkings` / `get_active_sessions` + `get_session_history` (first 20) |
 | `license_plate`, `parking.id`, `parking.name` | `get_price`, `get_parking_details`, the start tools |
-| `duration_min`, `cost_pln`, `confirmed_cost_pln` | `get_price`, the start tools, `extend_session`; `end_session` (`cost_pln`, final) |
+| `duration_min`, `cost`, `confirmed_cost`, `currency` | `get_price`, the start tools, `extend_session`; `end_session` (`cost`, final) |
 | `session.id` | the start tools (started), `extend_session`, `end_session` |
 | `radius_m`, `distance_m` | `start_*_here` |
 | `client.name`, `client.version` | every tool call: the calling MCP client (from `_meta` `io.modelcontextprotocol/clientInfo`, else the initialize handshake) |

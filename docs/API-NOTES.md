@@ -12,7 +12,7 @@ mobile apps) talks to it. Everything here was observed on the wire; dates say wh
 | `https://auth.prd.nucleus.valuespaces.io` | The OAuth server (OpenIddict): `/connect/token` for sign-in and token refresh. |
 
 Headers the app sends on every API call, and so does the client: `Authorization: Bearer <access token>`,
-`x-user-agent: Flow 26.12.1 (Web)`, `Accept-Language: en`, `X-Timezone-Offset: <minutes>` (60 in Polish
+`x-user-agent: Flow 26.12.1 (Web)`, `Accept-Language: en`, `X-Timezone-Offset: <minutes>` (the server sends 0, UTC; it changes nothing in the answers, 2026-11-28 — 60 in Polish
 winter). `sessions/startParking` also carries `idempotency-key: <uuid>`.
 
 ## Sign-in
@@ -211,6 +211,7 @@ Free options, read-only (`FreeOptionsContractTests`):
 | Search `distance` is in kilometres | `Search_distance_is_in_kilometres` |
 | `spaces/{id}?priceOptions=…`: one row per distinct hour asked, in the asked order, each = the dated quote for that stay | `Price_options_rows_come_in_the_asked_order_and_equal_the_quotes` |
 | The zoomed-out map answers every pin in a Europe-wide box: parkings in every country of `CountriesByZone` (fails if one is missing, warns about a new one), each resolving to a time zone from its coordinates (a few pins have wrong, at-sea coordinates — 3 on 2026-11-28 — and are shown in UTC) | `The_map_shows_parkings_in_every_country_and_each_has_a_time_zone` |
+| Prices in every country parse with their currency (`PLN`, `EUR`, `SEK`, `NOK`, `DKK`, `GBP`), rows and quotes alike | `Prices_in_every_country_parse_with_their_currency` |
 | The display labels still look as expected: "…hour…" for hours 1–2, "…day…" for hour 24 (loose: catches a wording change; nothing is computed from them) | `Price_row_labels_still_read_as_hours_and_a_day` |
 
 One free cycle per run (`SessionContractTests.Free_session_lifecycle`, on Ostrów or a Biedronka with a dated 0.00

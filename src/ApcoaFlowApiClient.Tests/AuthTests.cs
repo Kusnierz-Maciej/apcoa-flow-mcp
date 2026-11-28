@@ -40,7 +40,7 @@ public class AuthTests
         var call = net.Requests.Single(r => r.Request.RequestUri!.AbsolutePath == "/api/v1/users/profile").Request;
         await Assert.That(call.Headers.Authorization?.ToString()).IsEqualTo("Bearer A1");
         await Assert.That(call.Headers.GetValues("x-user-agent").Single()).IsEqualTo("Flow 26.12.1 (Web)");
-        await Assert.That(call.Headers.GetValues("X-Timezone-Offset").Single()).IsEqualTo("60"); // Warsaw in November
+        await Assert.That(call.Headers.GetValues("X-Timezone-Offset").Single()).IsEqualTo("0"); // UTC: the header changes nothing in the answers (2026-11-28)
     }
 
     [Test]

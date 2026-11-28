@@ -14,8 +14,9 @@ public static class Text
         _ => $"{minutes / 60} h {minutes % 60} min",
     };
 
-    /// <summary>Warsaw time; "HH:mm" today, else with the date.</summary>
-    public static string LocalTime(DateTimeOffset utc, TimeProvider time) => LocalTime(utc, time, ApcoaFlowEndpoints.AppTimeZone);
+    /// <summary>A time whose place isn't known: UTC, labelled ("14:00 UTC").</summary>
+    public static string LocalTime(DateTimeOffset utc, TimeProvider time) =>
+        LocalTime(utc, time, ApcoaFlowEndpoints.DefaultTimeZone) + ParkingTime.Suffix(ApcoaFlowEndpoints.DefaultTimeZone);
 
     /// <summary>The time in <paramref name="zone"/> (a parking's, see <see cref="ParkingTime"/>); "HH:mm" today, else with the date.</summary>
     public static string LocalTime(DateTimeOffset utc, TimeProvider time, TimeZoneInfo zone)

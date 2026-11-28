@@ -9,20 +9,17 @@ namespace ApcoaFlowMcp.Apcoa;
 /// <summary>How a start treats cost.</summary>
 public enum StartMode
 {
-    /// <summary>Free starts at once; paid needs the exact confirmed cost and stays under the cap.</summary>
+    /// <summary>Free starts at once; paid needs the exact confirmed cost (the user confirms every paid stay).</summary>
     Normal,
 
     /// <summary>Only if the dated quote is 0.00; never charges.</summary>
     FreeOnly,
-
-    /// <summary>Like <see cref="Normal"/> but without the cost cap.</summary>
-    BypassCap,
 }
 
 /// <summary>What a start, extend or end did, as a tool result plus the outcome for logs and spans.</summary>
 /// <param name="Error">A soft failure (refused, not free…): the span is marked Error.</param>
 public sealed record SessionResult(string Text, string Outcome, bool Error = false, string? SessionId = null,
-    decimal? CostPln = null, int? DurationMinutes = null);
+    decimal? Cost = null, int? DurationMinutes = null);
 
 /// <summary>
 /// Starting, extending and ending sessions. Payment: always the account's default method, and only a saved card
@@ -41,7 +38,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
     /// parking's hourly prices, verified with a quote). The first (quote) call says so; the start reports it.
     /// </remarks>
     public async Task<SessionResult> StartAsync(string parkingId, string licensePlate, int? durationMinutes,
-        decimal? confirmedCostPln, StartMode mode, decimal maxCostPln, CancellationToken ct, string? until = null)
+        decimal? confirmedCost, StartMode mode, CancellationToken ct, string? until = null)
     {
         var vehicle = Plates.Find(await Phase("apcoa.vehicles", () => api.GetVehiclesAsync(ct)), licensePlate);
         if (vehicle is null)
@@ -109,19 +106,15 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
 
         var quote = await Phase("apcoa.quote", () => pricing.QuoteAsync(parking.Id, vehicle.Id, duration.Value, ct));
         var cost = quote.Total;
-        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.CostPln, (double)cost.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Cost, (double)cost.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Currency, cost.Currency);
         if (!cost.IsZero)
         {
             if (mode != StartMode.FreeOnly && CardRefusal(card.Method!) is { } notACard)
                 return notACard;
             if (mode == StartMode.FreeOnly)
                 return NotFree($"{parking.Name} isn't free for {vehicle.LicensePlate} for {Text.Duration(duration.Value)}: it costs {cost}. Nothing was started.", cost.Amount);
-            if (mode == StartMode.Normal && cost.Amount > maxCostPln)
-                return Refused("cost_cap_exceeded",
-                    $"{Text.Duration(duration.Value)} at {parking.Name} costs {cost}, more than this server's limit of " +
-                    $"{maxCostPln.ToString("0.00", CultureInfo.InvariantCulture)} PLN. Nothing was started. Use start_expensive_session " +
-                    "only if the user explicitly accepts this cost.");
-            if (confirmedCostPln is null)
+            if (confirmedCost is null)
             {
                 var longest = await StretchAsync();
                 var amount = cost.Amount.ToString("0.00", CultureInfo.InvariantCulture);
@@ -132,13 +125,13 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
                     (longest is { } l
                         ? $" The same {cost} covers up to {Text.Duration(l)}, so the session will run until about {At(Minute(time.GetUtcNow()).AddMinutes(l))} (same price, longer stay) — tell the user."
                         : "") +
-                    $" Nothing was started yet: confirm with the user, then call again with {repeat} and confirmedCostPln={amount}.",
-                    "quote", CostPln: cost.Amount, DurationMinutes: duration);
+                    $" Nothing was started yet: confirm with the user, then call again with {repeat} and confirmedCost={amount} ({cost.Currency}).",
+                    "quote", Cost: cost.Amount, DurationMinutes: duration);
             }
-            if (confirmedCostPln.Value != cost.Amount)
+            if (confirmedCost.Value != cost.Amount)
                 return Refused("cost_mismatch",
                     $"The price changed: {Text.Duration(duration.Value)} at {parking.Name} now costs {cost} (you confirmed " +
-                    $"{confirmedCostPln.Value.ToString("0.00", CultureInfo.InvariantCulture)} PLN). Nothing was started; confirm the new price with the user.");
+                    $"{new Money(cost.Currency, confirmedCost.Value)}). Nothing was started; confirm the new price with the user.");
         }
 
         // Same price, longer stay: always taken (the quote said so; free stays have no quote, the result says so).
@@ -210,7 +203,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
             ? $" It runs until {At(start.AddMinutes(duration.Value))}: {Text.Duration(duration.Value)} cost the same as the {Text.Duration(requested)} asked for."
             : "";
         return new SessionResult($"Started: {Describe(runningNow)} ({what}).{stretchNote}", "started",
-            SessionId: runningNow.Id, CostPln: cost.Amount, DurationMinutes: duration);
+            SessionId: runningNow.Id, Cost: cost.Amount, DurationMinutes: duration);
 
         // The longest stay at the same price as the requested one, when longer (verified with a quote); null if none
         // or the check fails (it's a bonus: never a reason not to quote or start).
@@ -254,7 +247,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
     /// session's whole length from its start), else the next full hour of the session — and checked with a quote; the
     /// quote says so and the result reports it.
     /// </remarks>
-    public async Task<SessionResult> ExtendAsync(string sessionId, int minutes, decimal? confirmedCostPln, decimal maxCostPln, CancellationToken ct,
+    public async Task<SessionResult> ExtendAsync(string sessionId, int minutes, decimal? confirmedCost, CancellationToken ct,
         string? until = null)
     {
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.SessionId, sessionId);
@@ -264,7 +257,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         if (session is null)
             return Refused("session_not_found", "No running session has that id. Call get_active_sessions for the current ones.");
         // The parking's details with its hourly prices: its time zone, and the shape of its tariff for the stretch below.
-        var zone = ApcoaFlowEndpoints.AppTimeZone;
+        var zone = ApcoaFlowEndpoints.DefaultTimeZone;
         var curve = TariffTable.Curve.None;
         if (session.Space?.Id is { } spaceId)
         {
@@ -299,7 +292,8 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
 
         var quote = await Phase("apcoa.quote", () => api.GetUpdatedPriceAsync(session.Id, minutes * 60, ct));
         var cost = quote.Total;
-        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.CostPln, (double)cost.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Cost, (double)cost.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Currency, cost.Currency);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.DurationMinutes, minutes);
         var requestedMinutes = minutes;
         var requestedEnd = quote.EndDate ?? (session.EndDate ?? time.GetUtcNow()).AddMinutes(minutes);
@@ -338,23 +332,16 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         {
             if (CardRefusal(card.Method!) is { } notACard)
                 return notACard;
-            // The cap is for the whole session: what it already costs plus this extension.
-            var sessionCost = SessionTotal(session);
-            if (sessionCost + cost.Amount > maxCostPln)
-                return Refused("cost_cap_exceeded",
-                    $"Extending by {Text.Duration(minutes)} costs {cost}; with the {sessionCost.ToString("0.00", CultureInfo.InvariantCulture)} PLN " +
-                    $"the session already costs that's more than this server's limit of " +
-                    $"{maxCostPln.ToString("0.00", CultureInfo.InvariantCulture)} PLN per session. Nothing was changed.");
-            if (confirmedCostPln is null)
+            if (confirmedCost is null)
                 return new SessionResult(
                     $"Extending {Describe(session)} by {Text.Duration(minutes)} (until {At(newEnd)}) costs {cost}." +
                     (stretch is { } st ? $" The same {cost} covers until {At(st.End)}, so it will be extended until then (same price, longer stay) — tell the user." : "") +
-                    $" Nothing was changed yet: confirm with the user, then call again with the same arguments and confirmedCostPln=" +
-                    $"{cost.Amount.ToString("0.00", CultureInfo.InvariantCulture)}.", "quote", SessionId: session.Id, CostPln: cost.Amount);
-            if (confirmedCostPln.Value != cost.Amount)
+                    $" Nothing was changed yet: confirm with the user, then call again with the same arguments and confirmedCost=" +
+                    $"{cost.Amount.ToString("0.00", CultureInfo.InvariantCulture)} ({cost.Currency}).", "quote", SessionId: session.Id, Cost: cost.Amount);
+            if (confirmedCost.Value != cost.Amount)
                 return Refused("cost_mismatch",
                     $"The price changed: extending by {Text.Duration(minutes)} now costs {cost} (you confirmed " +
-                    $"{confirmedCostPln.Value.ToString("0.00", CultureInfo.InvariantCulture)} PLN). Nothing was changed.");
+                    $"{new Money(cost.Currency, confirmedCost.Value)}). Nothing was changed.");
         }
 
         if (stretch is { } taken)
@@ -412,7 +399,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
             ? $" Extended until {At(newEnd)} instead of {At(requestedEnd)}: it cost the same."
             : "";
         return new SessionResult($"Extended: {Describe(updated)} ({paid}).{stretchNote}", "extended",
-            SessionId: session.Id, CostPln: cost.Amount, DurationMinutes: minutes);
+            SessionId: session.Id, Cost: cost.Amount, DurationMinutes: minutes);
     }
 
     /// <summary>
@@ -477,9 +464,10 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         if (cost is not { } final)
             return new SessionResult($"Ended the session at {name} ({session.Vehicle?.LicensePlate}). The final cost isn't available yet; check get_session_history in a minute.",
                 "stopped", SessionId: id);
-        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.CostPln, (double)final.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Cost, (double)final.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Currency, final.Currency);
         return new SessionResult($"Ended the session at {name} ({session.Vehicle?.LicensePlate}). Final cost: {final}.", "stopped",
-            SessionId: id, CostPln: final.Amount);
+            SessionId: id, Cost: final.Amount);
     }
 
     /// <summary>
@@ -502,11 +490,6 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         : Refused("default_not_a_card",
             $"The account's default payment method is {def.Type} {def.Identifier}, which this server can't charge without you " +
             "(it needs a saved card that's charged without any extra step). Set a saved card as the default in the APCOA Flow app.");
-
-    /// <summary>What a running session costs so far: its "Total" detail line (<c>{title: "Total", subTitle: "1", footer: "PLN"}</c>).</summary>
-    internal static decimal SessionTotal(Session s) =>
-        s.Details.FirstOrDefault(d => string.Equals(d.Title, "Total", StringComparison.OrdinalIgnoreCase)) is { SubTitle: { } amount } &&
-        decimal.TryParse(amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var total) ? total : 0m;
 
     /// <summary>A card charged without interaction: <c>flow: saved</c>, no action, available, not a wallet.</summary>
     public static bool IsSavedCard(PaymentMethod m) =>
@@ -541,5 +524,5 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
 
     private static SessionResult Refused(string outcome, string text, string? sessionId = null) => new(text, outcome, Error: true, SessionId: sessionId);
 
-    private static SessionResult NotFree(string text, decimal? cost) => new(text, "not_free", CostPln: cost);
+    private static SessionResult NotFree(string text, decimal? cost) => new(text, "not_free", Cost: cost);
 }

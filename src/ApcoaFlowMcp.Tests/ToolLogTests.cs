@@ -35,7 +35,7 @@ public class ToolLogTests
         await tools.StartFreeSessionAsync(FakeApi.ParkingId, FakeApi.ParkingName, "ABC12345", 30);
 
         var line = log.Lines.Single(l => l.Level == LogLevel.Information).Message;
-        await Assert.That(line).IsEqualTo($"start_free_session {FakeApi.ParkingName}: started; session new-session, 30 min, 0.00 PLN (confirmed -)");
+        await Assert.That(line).IsEqualTo($"start_free_session {FakeApi.ParkingName}: started; session new-session, 30 min, cost 0.00 (confirmed -)");
     }
 
     [Test]
@@ -46,6 +46,6 @@ public class ToolLogTests
         await tools.StartSessionAsync(FakeApi.ParkingId, FakeApi.ParkingName, "ABC12345", 60);
 
         var line = log.Lines.Single(l => l.Level == LogLevel.Information).Message;
-        await Assert.That(line).IsEqualTo($"start_session {FakeApi.ParkingName}: quote; session -, 60 min, 5.00 PLN (confirmed -)");
+        await Assert.That(line).IsEqualTo($"start_session {FakeApi.ParkingName}: quote; session -, 60 min, cost 5.00 (confirmed -)");
     }
 }

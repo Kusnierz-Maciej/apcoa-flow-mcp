@@ -10,7 +10,7 @@
 # Read-only: never calls a tool that starts, extends or ends a session.
 set -eu
 cd "$(dirname "$0")/.."
-EXPECTED_TOOLS="end_session extend_session find_parkings get_active_sessions get_parking_details get_price get_session_history get_vehicles start_expensive_session start_free_session start_free_session_here start_session start_session_here"
+EXPECTED_TOOLS="end_session extend_session find_parkings get_active_sessions get_parking_details get_price get_session_history get_vehicles start_free_session start_free_session_here start_session start_session_here"
 EXPECTED_PROMPTS="end_parking park_free_at park_free_here parking_costs"
 live=false; [ "${1:-}" = "--live" ] && live=true
 work=$(mktemp -d); trap 'kill $host 2>/dev/null || true; rm -rf "$work"' EXIT

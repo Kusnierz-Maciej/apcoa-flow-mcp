@@ -18,9 +18,10 @@ public class UntilTests
     [Arguments("2026-11-28 09:30", "2026-11-28T08:30:00Z")]
     [Arguments("2026-11-28T09:30", "2026-11-28T08:30:00Z")]
     [Arguments("2026-11-28T09:30:00+01:00", "2026-11-28T08:30:00Z")]
-    public async Task End_times_read_in_Polish_time(string text, string expectedUtc)
+    public async Task End_times_read_in_the_parkings_zone(string text, string expectedUtc)
     {
-        await Assert.That(EndTime.TryParse(text, Clock, out var end, out _)).IsTrue();
+        // A Polish parking (Warsaw: UTC+1 in November).
+        await Assert.That(EndTime.TryParse(text, Clock, ParkingTime.Zone(Ostrow), out var end, out _)).IsTrue();
         await Assert.That(end).IsEqualTo(DateTimeOffset.Parse(expectedUtc, System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -29,7 +30,7 @@ public class UntilTests
     [Arguments("soon", "isn't a time")]
     public async Task Past_or_unreadable_end_times_are_refused(string text, string reason)
     {
-        await Assert.That(EndTime.TryParse(text, Clock, out _, out var error)).IsFalse();
+        await Assert.That(EndTime.TryParse(text, Clock, ParkingTime.Zone(Ostrow), out _, out var error)).IsFalse();
         await Assert.That(error).Contains(reason);
     }
 
@@ -122,9 +123,9 @@ public class UntilTests
 
         var text = await FakeApi.Tools(api).GetPriceAsync("uk", LicensePlate, until: "18:00");
 
-        await Assert.That(text).Contains("4 h from now (until 18:00 (Europe/London time))");
+        await Assert.That(text).Contains("4 h from now (until 18:00)");
         await Assert.That(ParkingTime.Zone(new Coordinates(51.65, 17.84)).Id).IsEqualTo("Europe/Warsaw"); // Ostrów
-        await Assert.That(ParkingTime.Zone(null).Id).IsEqualTo("Europe/Warsaw");
+        await Assert.That(ParkingTime.Zone(null).Id).IsEqualTo(TimeZoneInfo.Utc.Id); // place unknown: UTC
     }
 
     [Test]
@@ -142,7 +143,7 @@ public class UntilTests
 
         var text = await FakeApi.Tools(api).GetActiveSessionsAsync();
 
-        await Assert.That(text).Contains("from 14:00 (Europe/London time) until 16:00 (Europe/London time)");
+        await Assert.That(text).Contains("from 14:00 until 16:00");
     }
 
     [Test]
@@ -163,7 +164,7 @@ public class UntilTests
         api.ClearReceivedCalls();
         var text = await FakeApi.Tools(api).GetActiveSessionsAsync();
 
-        await Assert.That(text).Contains("from 15:00 (Europe/Copenhagen time) until 16:00 (Europe/Copenhagen time)");
+        await Assert.That(text).Contains("from 15:00 until 16:00");
         await api.DidNotReceive().GetSpaceAsync("dk-park", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>());
     }
 }

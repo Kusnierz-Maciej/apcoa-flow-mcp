@@ -204,6 +204,42 @@ public class FreeOptionsContractTests
             .Because("only a few pins may have coordinates at sea (they're shown in UTC)");
     }
 
+    [Test]
+    public async Task Prices_in_every_country_parse_with_their_currency()
+    {
+        // One parking per country (by its time zone) from the zoomed-out map: its price rows and a 1-hour quote for
+        // the test car parse as "<CUR> 0.00" (2026-11-28: PLN, EUR, SEK, NOK, DKK, GBP; a GB parking has no rows).
+        var api = LiveApi.Api;
+        var car = LiveApi.FirstRegisteredCar(await api.GetVehiclesAsync());
+        var pins = await api.GetSpacesByBoundingBoxAsync(new BoundingBoxQuery
+        {
+            SwLatitude = 34, SwLongitude = -25, NeLatitude = 72, NeLongitude = 45, Zoom = 3,
+        });
+        var byZone = pins.Where(p => p.Coordinates is not null)
+            .Select(p => (Pin: p, Zone: ParkingTimeZones.At(p.Coordinates!.Latitude, p.Coordinates.Longitude)))
+            .Where(z => z.Zone is { } tz && !ParkingTimeZones.IsAtSea(tz.Id))
+            .GroupBy(z => z.Zone!.Id);
+
+        var currencies = new HashSet<string>();
+        foreach (var zone in byZone)
+        foreach (var (pin, _) in zone.Take(3)) // a pin without a tariff answers 404: try the next
+        {
+            SpaceDetails details;
+            try { details = await api.GetSpaceAsync(pin.Id, [1, 2]); }
+            catch (Refit.ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { continue; }
+            var rows = details.Prices.SelectMany(s => s.Prices).Where(i => !string.IsNullOrEmpty(i.Price)).ToList();
+            await Assert.That(rows.All(i => Money.TryParse(i.Price, out _))).IsTrue().Because($"{details.Name}: every price row parses");
+            var quote = await LiveApi.QuoteAsync(api, pin.Id, car.Id, 60);
+            await Assert.That(quote.Currency.Length).IsEqualTo(3).Because($"{details.Name}: a currency code");
+            currencies.Add(quote.Currency);
+            break;
+        }
+
+        Console.WriteLine("currencies: " + string.Join(", ", currencies.Order()));
+        await Assert.That(currencies).Contains("PLN");
+        await Assert.That(currencies).Contains("EUR");
+    }
+
     // The price section's rows as money, found by shape (every row a price), not by name.
     private static List<Money> PriceRows(SpaceDetails details) =>
         details.Prices.Select(s => s.Prices.Select(i => Money.TryParse(i.Price, out var m) ? m : (Money?)null).ToList())

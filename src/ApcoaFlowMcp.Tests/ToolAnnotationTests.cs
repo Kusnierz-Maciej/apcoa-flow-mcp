@@ -43,12 +43,6 @@ public class ToolAnnotationTests
         await Assert.That(Tool(name).Idempotent).IsFalse();
     }
 
-    [Test]
-    public async Task ExpensiveStart_is_destructive_so_clients_always_confirm()
-    {
-        await Assert.That(Tool("start_expensive_session").Destructive).IsTrue();
-        await Assert.That(Tool("start_expensive_session").Idempotent).IsFalse();
-    }
 
     [Test]
     public async Task EndSession_is_destructive_and_idempotent()

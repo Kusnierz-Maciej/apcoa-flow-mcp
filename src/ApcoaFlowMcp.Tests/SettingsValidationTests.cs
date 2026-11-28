@@ -98,9 +98,8 @@ public class SettingsValidationTests
     [Test]
     [Arguments(0)]
     [Arguments(-5)]
-    public async Task Tools_NonPositiveCostOrRadius_Fails(int value)
+    public async Task Tools_NonPositiveRadius_Fails(int value)
     {
-        await Assert.That(Annotations(new ApcoaFlowToolsOptions { MaxSessionCostPln = value }).Failed).IsTrue();
         await Assert.That(Annotations(new ApcoaFlowToolsOptions { CurrentLocationRadiusMeters = value }).Failed).IsTrue();
     }
 }

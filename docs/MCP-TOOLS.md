@@ -42,7 +42,8 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
   position are measured to the parking's **outline** when it has one ("you are inside it", "… (to its edge)").
 - **Position only**: every parking on the map within the radius, nearest first, by outline or pin.
 - Results are always parkings on the map: a position-less API search returns unmapped duplicates (no coordinates, no
-  address), so a name-only query is searched around the middle of Poland.
+  address), so a name-only query is searched around a fixed anchor (the middle of Poland). It only orders the
+  results: "Tromsø", "Aalborg" or "Newcastle" find the same parkings from there as from a local position (2026-11-28).
 - **The first 5 results get a short summary** from the parking's hourly prices (one details call each): the free time
   (for any car, or checked for the given vehicle), then the price rows exactly as the APCOA Flow app shows them
   ("Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the current
@@ -113,8 +114,8 @@ Free for up to 1 h 30 min for this vehicle right now; longer stays cost money.
 
 ## `get_active_sessions`
 
-The running sessions: session id (for `extend_session` / `end_session`), parking, plate, start and end (Warsaw time;
-the date is shown when it isn't today), time left, how it's paid, and whether it can't be extended or stopped early.
+The running sessions: session id (for `extend_session` / `end_session`), parking, plate, start and end (the parking's local
+time; "UTC" when its place isn't known; the date is shown when it isn't today), time left, how it's paid, and whether it can't be extended or stopped early.
 Read-only, idempotent.
 
 ```
@@ -140,7 +141,7 @@ later than the real stop; post-pay sessions show the real stop time.
 ## Starting, extending and ending sessions
 
 All of these change something and are never idempotent (each start can cost money), except `end_session`.
-`start_expensive_session` and `end_session` are marked destructive, so clients always ask before them. Tools that
+`end_session` is marked destructive, so clients always ask before it. Tools that
 act on a parking or session id also take **`parkingName`**: it isn't sent to APCOA, it only makes the client's
 permission prompt say *which* parking.
 
@@ -162,16 +163,15 @@ still starts only if that quote is 0.00.
 
 | Tool | Inputs | Does |
 |---|---|---|
-| `start_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?`, `confirmedCostPln?` | Free → starts at once. Paid → the first call returns the price and starts nothing; call again with the same `durationMinutes` (or `until`) and the exact `confirmedCostPln` after the user agrees. **Same price, longer stay:** when a longer stay costs the same (read off the parking's hourly prices, checked with one quote — e.g. PLN 0.40 per started hour: 15 min → the full hour), the session runs that long; the quote says so ("so the session will run until …") and the result reports it. Refuses above `ApcoaFlow__MaxSessionCostPln` (default 100). Without a duration: the whole free window when free, else the parking's usual duration (60 min if it has none). |
+| `start_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?`, `confirmedCost?` | Free → starts at once. Paid → the first call returns the price and starts nothing; call again with the same `durationMinutes` (or `until`) and the exact `confirmedCost` (the quoted amount, in the parking's currency) after the user agrees. **No cost limit**: the user confirms every paid stay. **Same price, longer stay:** when a longer stay costs the same (read off the parking's hourly prices, checked with one quote — e.g. PLN 0.40 per started hour: 15 min → the full hour), the session runs that long; the quote says so ("so the session will run until …") and the result reports it. Without a duration: the whole free window when free, else the parking's usual duration (60 min if it has none). |
 | `start_free_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?` | Only if free for the whole stay; never charges. Without a duration: the whole free window. |
-| `start_expensive_session` | as `start_session` | `start_session` without the cost limit. |
-| `start_session_here` / `start_free_session_here` | `latitude`, `longitude`, `licensePlate`, `durationMinutes?` or `until?`, (`confirmedCostPln?`), `radiusMeters?` | The same at the nearest parking within the radius (default `ApcoaFlow__CurrentLocationRadiusMeters`, 300 m), measured to its outline when it has one. If the position is inside exactly one outline, that one. If two parkings are within **30 m** of each other in distance (GPS can't tell them apart), nothing starts and both are listed. |
-| `extend_session` | `sessionId`, `parkingName`, `minutes` or `until` (the new end), `confirmedCostPln?` | Quotes the extension (stretched to the longest end at the same price: from the hourly prices, else the next full hour); free → extends at once, paid → price first, then with `confirmedCostPln`. The cost limit is for the **whole session**: what it already costs plus the extension. A paid extension answers "awaiting payment" with a pending id, which is followed like a paid start's (a failed payment is reported). Reports "Extended" only once the end has moved past the old one and reached the new one (it waits up to ~20 s; an extension APCOA processes later is reported as accepted, not to be repeated). |
+| `start_session_here` / `start_free_session_here` | `latitude`, `longitude`, `licensePlate`, `durationMinutes?` or `until?`, (`confirmedCost?`), `radiusMeters?` | The same at the nearest parking within the radius (default `ApcoaFlow__CurrentLocationRadiusMeters`, 300 m), measured to its outline when it has one. If the position is inside exactly one outline, that one. If two parkings are within **30 m** of each other in distance (GPS can't tell them apart), nothing starts and both are listed. |
+| `extend_session` | `sessionId`, `parkingName`, `minutes` or `until` (the new end), `confirmedCost?` | Quotes the extension (stretched to the longest end at the same price: from the hourly prices, else the next full hour); free → extends at once, paid → price first, then with `confirmedCost` (the same call the APCOA app makes: `updatedPrice`). A paid extension answers "awaiting payment" with a pending id, which is followed like a paid start's (a failed payment is reported). Reports "Extended" only once the end has moved past the old one and reached the new one (it waits up to ~20 s; an extension APCOA processes later is reported as accepted, not to be repeated). |
 | `end_session` | `sessionId`, `parkingName` | Stops the session, then reads the final cost from the history. |
 
 **`until`** — an end time instead of a length, the way people say it ("park until 18:00"): a clock time in the
-**parking's** local time (its country's zone, from `countryCode`; Polish time when unknown — what matters is the time
-where the car is, wherever the user is; other zones are named, "18:00 (Europe/London time)"), meaning its next occurrence ("8:00" late in the evening is tomorrow morning), or a date and time
+**parking's** local time (from its coordinates; UTC when its place isn't known — what matters is the time where the
+car is, wherever the user is), meaning its next occurrence ("8:00" late in the evening is tomorrow morning), or a date and time
 ("2026-12-05 18:00"). It becomes the minutes from now (rounded up), or for `extend_session` from the session's current
 end. Give minutes or `until`, not both. A paid quote then says to call again with the same `until`.
 
@@ -179,8 +179,8 @@ end. Give minutes or `until`, not both. A paid quote then says to call again wit
 coordinates through an offline time-zone map (GeoTimeZone; a live test checks every parking on the map resolves) and
 is kept in memory whenever the server sees that parking (any details call, search result or map pin). A parking
 whose coordinates are at sea (a few have wrong ones) is shown in UTC. A running session whose parking wasn't
-seen yet costs one details call. Other zones are named ("18:00 (Europe/London time)"). History entries carry only the
-parking's name, so they're shown in Polish time. (The APCOA web app shows times in the browser's own zone.)
+seen yet costs one details call. Times whose place isn't known are in **UTC and labelled** ("14:04 UTC"): history
+entries (they carry only the parking's name), and a parking without a position. (The APCOA web app shows times in the browser's own zone.)
 
 **Same price, longer stay** (every mode — minutes, `until`, free and paid starts, extensions): a free stay runs to the
 end of the free window; a paid start to the longest stay at the same price from the parking's hourly prices; an
@@ -191,7 +191,7 @@ quote ("…so the session will run until 16:00") and reported in the result ("It
 the 15 min asked for.").
 
 Refusals are normal results (not errors): a parking where sessions can't be started (plate recognition), unknown plate, a running session for that plate (it's named, with its
-id), not free, over the free window, over the cost limit, price changed since the quote, default payment method not
+id), not free, over the free window, price changed since the quote, default payment method not
 a saved card, longer than the parking allows, no parking nearby, too close to call. If a paid start ever comes back
 needing an interactive payment step (3-D Secure), the session is ended at once and the tool says so. If APCOA accepted
 a start or an extension but the server couldn't read the result back, the tool says so and that it must **not** be
@@ -203,7 +203,7 @@ Started: [046ca4c0-fc81-4506-bb9f-d387b48e3ca8] Targowiska Miejskie Ostrów Wlkp
 
 ```
 1 h at Czarny Dunajec for ABC12345 costs 1.00 PLN, charged at the end to visa ****1234. Nothing was started yet:
-confirm with the user, then call again with durationMinutes=60 and confirmedCostPln=1.00.
+confirm with the user, then call again with durationMinutes=60 and confirmedCost=1.00 (PLN).
 ```
 
 ```

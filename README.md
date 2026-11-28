@@ -18,11 +18,10 @@ A **parking** is the place; a **session** is parking there.
 | `get_price` | The price of a stay starting now for one of your vehicles (free time included), and how long it can be free. Give a length or an end time (`until`: "18:00"); the start and extend tools take `until` too. |
 | `get_active_sessions` | Running sessions with time left. |
 | `get_session_history` | Recent sessions with cost. |
-| `start_session` | Start a session. **May cost money**: free starts at once; paid returns the price first (a stay always runs to the longest one at the same price, and says so) and starts on a second call with the exact `confirmedCostPln`. Under a cost limit; paid only with the account's default saved card. |
+| `start_session` | Start a session. **May cost money**: free starts at once; paid returns the price first (a stay always runs to the longest one at the same price, and says so) and starts on a second call with the exact `confirmedCost` (in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP). No cost limit: the user confirms every paid stay. Paid only with the account's default saved card. |
 | `start_free_session` | Start only if free for the vehicle right now (any free time included); never charges. Defaults to the whole free time. |
-| `start_expensive_session` | `start_session` without the cost limit (its own tool so it can be permissioned separately). |
 | `start_session_here` / `start_free_session_here` | The same at the parking you're at (nearest by outline or pin); lists the candidates when GPS can't tell two apart. |
-| `extend_session` | Make a running session longer (to the longest end at the same price, e.g. up to a day cap); same price confirmation and limit. |
+| `extend_session` | Make a running session longer (to the longest end at the same price, e.g. up to a day cap); same price confirmation. |
 | `end_session` | End a running session and report the final cost. |
 
 Tools that act on a parking or session id also take the parking's name (`parkingName`). It isn't sent to APCOA — it
@@ -294,7 +293,6 @@ Set in the compose file (or `.env` for secrets) using the `Section__Key` convent
 | `Security__TokenSecret` | — | Required (secret). ≥ 32 chars, stable; secures OAuth tokens. |
 | `Security__RequireMcpApiKey` | `true` | `false` drops the API-key gate (APCOA email + password still required). |
 | `OAuth__AuthorizationCodeLifetime` / `__AccessTokenLifetime` / `__RefreshTokenLifetime` | `00:01:00` / `01:00:00` / `365.00:00:00` | Code: how long the client has to swap the one-time code it gets after a successful sign-in for tokens (done automatically within a second; the sign-in form itself has no time limit). Access: lifetime of the token sent on every call (renewed silently). Refresh: how long a client may stay idle before signing in again. |
-| `ApcoaFlow__MaxSessionCostPln` | `100` | Most a session may cost (a start, or the session's cost so far plus an extension); `start_expensive_session` bypasses it for starts. |
 | `ApcoaFlow__CurrentLocationRadiusMeters` | `300` | Default search radius for the current-location tools. |
 | `ApcoaFlow__Email` / `ApcoaFlow__Password` | — | stdio mode only (required there). |
 | `Prompts__Enabled` | `true` | `false` removes the MCP prompts (and their completions). |
@@ -308,8 +306,6 @@ Set in the compose file (or `.env` for secrets) using the `Section__Key` convent
 
 ## Session settings
 
-- **ApcoaFlow__MaxSessionCostPln** — the most a single session may cost (PLN) unless the user explicitly accepts
-  more.
 - **ApcoaFlow__CurrentLocationRadiusMeters** — default search radius for the current-location tools (a tool may
   override it per call).
 

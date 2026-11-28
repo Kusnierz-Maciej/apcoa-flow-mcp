@@ -19,6 +19,9 @@ internal static class FakeApi
     /// <summary>Friday 2026-11-27 14:00 UTC (15:00 in Warsaw).</summary>
     public static readonly DateTimeOffset Now = new(2026, 11, 27, 14, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The test parking's position (Ostrów Wielkopolski, Poland): its times read in Polish time.</summary>
+    public static readonly Coordinates Ostrow = new(51.651796, 17.836953);
+
     public static IApcoaFlowApi Create()
     {
         var api = Substitute.For<IApcoaFlowApi>();
@@ -28,7 +31,7 @@ internal static class FakeApi
         ]);
         // Any parking without its own setup: bare details (no prices), as for a parking without a tariff table.
         api.GetSpaceAsync(Arg.Any<string>(), Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>())
-            .Returns(ci => new SpaceDetails { Id = ci.ArgAt<string>(0), Name = ci.ArgAt<string>(0) });
+            .Returns(ci => new SpaceDetails { Id = ci.ArgAt<string>(0), Name = ci.ArgAt<string>(0), Coordinates = Ostrow });
         return api;
     }
 
@@ -43,13 +46,13 @@ internal static class FakeApi
     }
 
     /// <summary>Quotes: <paramref name="price"/> maps a duration in minutes to its total in PLN.</summary>
-    public static void Quotes(IApcoaFlowApi api, Func<int, decimal> price, string prepaymentMode = "autoCharge") =>
+    public static void Quotes(IApcoaFlowApi api, Func<int, decimal> price, string prepaymentMode = "autoCharge", string currency = "PLN") =>
         api.GetPriceAsync(Arg.Any<PriceQuery>(), Arg.Any<CancellationToken>()).Returns(ci =>
         {
             var minutes = (ci.ArgAt<PriceQuery>(0).Duration ?? 0) / 60;
             return new PriceQuote
             {
-                TotalPrice = FormattableString.Invariant($"PLN {price(minutes):0.00}"),
+                TotalPrice = FormattableString.Invariant($"{currency} {price(minutes):0.00}"),
                 PrepaymentMode = prepaymentMode,
             };
         });
@@ -62,7 +65,7 @@ internal static class FakeApi
     public static IApcoaFlowApi ForStarts(Func<int, decimal> price, string prepaymentMode = "autoCharge", PaymentMethod? defaultMethod = null)
     {
         var api = Create();
-        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails { Id = ParkingId, Name = ParkingName });
+        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails { Id = ParkingId, Name = ParkingName, Coordinates = Ostrow });
         api.GetPaymentMethodsAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(
         [
             defaultMethod ?? new PaymentMethod { Id = CardId, Type = "visa", Identifier = "****1234", IsDefault = true, Flow = "saved", RequiredAction = "none", Availability = "available" },

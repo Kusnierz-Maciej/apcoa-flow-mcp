@@ -30,8 +30,9 @@ public static class ApcoaTelemetry
         public const string ParkingIds = "apcoa.parking.ids";
         public const string SessionId = "apcoa.session.id";
         public const string SessionIds = "apcoa.session.ids";
-        public const string CostPln = "apcoa.cost_pln";
-        public const string ConfirmedCostPln = "apcoa.confirmed_cost_pln";
+        public const string Cost = "apcoa.cost";
+        public const string ConfirmedCost = "apcoa.confirmed_cost";
+        public const string Currency = "apcoa.currency";
         public const string DurationMinutes = "apcoa.duration_min";
         public const string StartMode = "apcoa.start.mode";
         public const string DistanceMeters = "apcoa.distance_m";

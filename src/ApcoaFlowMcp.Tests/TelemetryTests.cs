@@ -66,7 +66,7 @@ public class TelemetryTests
         await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.ParkingId)).IsEqualTo(FakeApi.ParkingId);
         await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.LicensePlate)).IsEqualTo("ABC12345");
         await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.SessionId)).IsEqualTo("new-session");
-        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.CostPln)).IsEqualTo(0.0);
+        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.Cost)).IsEqualTo(0.0);
         await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
     }
 
@@ -78,7 +78,7 @@ public class TelemetryTests
         await FakeApi.Tools(FakeApi.ForStarts(_ => 5m)).StartSessionAsync(FakeApi.ParkingId, FakeApi.ParkingName, "ABC12345", 60);
 
         await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.Outcome)).IsEqualTo("quote");
-        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.CostPln)).IsEqualTo(5.0);
+        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.Cost)).IsEqualTo(5.0);
         await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
     }
 
@@ -87,9 +87,10 @@ public class TelemetryTests
     {
         using var span = TestSource.StartActivity("tools/call start_session")!;
 
-        await FakeApi.Tools(FakeApi.ForStarts(_ => 150m)).StartSessionAsync(FakeApi.ParkingId, FakeApi.ParkingName, "ABC12345", 60, confirmedCostPln: 150m);
+        // The price changed since the user confirmed it: refused, nothing starts.
+        await FakeApi.Tools(FakeApi.ForStarts(_ => 5m)).StartSessionAsync(FakeApi.ParkingId, FakeApi.ParkingName, "ABC12345", 60, confirmedCost: 4m);
 
-        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.Outcome)).IsEqualTo("cost_cap_exceeded");
+        await Assert.That(span.GetTagItem(ApcoaTelemetry.Tags.Outcome)).IsEqualTo("cost_mismatch");
         await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Error);
     }
 

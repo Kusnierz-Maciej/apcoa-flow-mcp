@@ -32,8 +32,8 @@ public sealed class ApcoaFlowTools(
         "the right parking; not sent to the API.";
 
     private const string ConfirmedCostDescription =
-        "For a PAID stay: the exact cost in PLN from this tool's previous answer, after the user agreed to it. Omit on the " +
-        "first call; a free stay never needs it.";
+        "For a PAID stay: the exact amount from this tool's previous answer (in the parking's currency, as quoted), after " +
+        "the user agreed to it. Omit on the first call; a free stay never needs it.";
 
     /// <summary>Two parkings whose distances differ by less than this are too close to call from a phone's GPS.</summary>
     public const double GpsToleranceMeters = 30;
@@ -300,7 +300,8 @@ public sealed class ApcoaFlowTools(
         var minutes = end is { } e ? EndTime.MinutesFrom(MinuteNow(), e) : durationMinutes!.Value;
         var quote = await pricing.QuoteAsync(parking.Id, vehicle.Id, minutes, ct);
         var total = quote.Total;
-        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.CostPln, (double)total.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Cost, (double)total.Amount);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.Currency, total.Currency);
 
         var untilText = end is { } shown ? $" (until {Text.LocalTime(shown, time, zone)}{ParkingTime.Suffix(zone)})" : "";
         var sb = new StringBuilder($"{parking.Name}, {vehicle.LicensePlate}, {Text.Duration(minutes)} from now{untilText}: {total}");
@@ -357,8 +358,10 @@ public sealed class ApcoaFlowTools(
     {
         using var _ = logger.BeginScope("{Tool}", "get_session_history");
         var history = await api.GetSessionsHistoryAsync(page: 1, size: 10, ct: ct);
-        var total = history.Select(h => Money.TryParse(h.TotalPrice, out var m) ? m.Amount : 0m).Sum();
-        logger.LogInformation("get_session_history: {Count} session(s), {Total:0.00} PLN in total", history.Count, total);
+        var totals = string.Join(", ", history.Select(h => Money.TryParse(h.TotalPrice, out var m) ? m : (Money?)null)
+            .Where(m => m is not null).GroupBy(m => m!.Value.Currency)
+            .Select(g => new Money(g.Key, g.Sum(m => m!.Value.Amount)).ToString()));
+        logger.LogInformation("get_session_history: {Count} session(s), {Totals} in total", history.Count, totals.Length == 0 ? "nothing" : totals);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ResultsCount, history.Count);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.SessionIds, ApcoaTelemetry.Capped(history.Select(h => h.Id)));
         ApcoaTelemetry.Outcome("ok");
@@ -380,21 +383,21 @@ public sealed class ApcoaFlowTools(
     [McpServerTool(Name = "start_session", Title = "Start parking session", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Start parking at a parking (from find_parkings) for one of the account's vehicles. MAY COST MONEY. " +
                  "Free (as APCOA quotes it, free time included) → starts at once. Paid → the first call only returns the " +
-                 "price; after the user agrees, call again with the same durationMinutes (or until) and confirmedCostPln. " +
+                 "price; after the user agrees, call again with the same durationMinutes (or until) and confirmedCost. " +
                  "A stay always runs to the longest one at the same price (the whole free time; per started hour, the full " +
                  "hour): the quote and the result say so — tell the user. Paid stays " +
-                 "are charged to the account's default saved card, up to this server's cost limit. Always confirm the " +
+                 "are charged to the account's default saved card. Always confirm the " +
                  "parking and plate with the user first.")]
     public Task<string> StartSessionAsync(
         [Description("Parking id (from find_parkings)")] string parkingId,
         [Description(ParkingNameDescription)] string parkingName,
         [Description(LicensePlateDescription)] string licensePlate,
         [Description("Length of the stay in minutes. Omit to use the whole free time when the parking is free, else the parking's usual duration.")] int? durationMinutes = null,
-        [Description(ConfirmedCostDescription)] decimal? confirmedCostPln = null,
+        [Description(ConfirmedCostDescription)] decimal? confirmedCost = null,
         [Description(EndTime.ParameterDescription)] string? until = null,
         CancellationToken ct = default)
         => RunAsync("start_session", parkingName, durationMinutes, until, end =>
-            sessions.StartAsync(parkingId, licensePlate, durationMinutes, confirmedCostPln, StartMode.Normal, _options.MaxSessionCostPln, ct, end), confirmedCostPln);
+            sessions.StartAsync(parkingId, licensePlate, durationMinutes, confirmedCost, StartMode.Normal, ct, end), confirmedCost);
 
     [McpServerTool(Name = "start_free_session", Title = "Start free parking session", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Start parking at a parking only if it's free for the vehicle right now (as APCOA quotes it: a free tariff, " +
@@ -408,21 +411,7 @@ public sealed class ApcoaFlowTools(
         [Description(EndTime.ParameterDescription)] string? until = null,
         CancellationToken ct = default)
         => RunAsync("start_free_session", parkingName, durationMinutes, until, end =>
-            sessions.StartAsync(parkingId, licensePlate, durationMinutes, null, StartMode.FreeOnly, _options.MaxSessionCostPln, ct, end), null);
-
-    [McpServerTool(Name = "start_expensive_session", Title = "Start parking session above the cost limit", ReadOnly = false, Destructive = true, Idempotent = false)]
-    [Description("Does the same as start_session but without this server's cost limit. Use it only when the user explicitly " +
-                 "accepts a cost above the limit.")]
-    public Task<string> StartExpensiveSessionAsync(
-        [Description("Parking id (from find_parkings)")] string parkingId,
-        [Description(ParkingNameDescription)] string parkingName,
-        [Description(LicensePlateDescription)] string licensePlate,
-        [Description("Length of the stay in minutes. Omit to use the parking's usual duration.")] int? durationMinutes = null,
-        [Description(ConfirmedCostDescription)] decimal? confirmedCostPln = null,
-        [Description(EndTime.ParameterDescription)] string? until = null,
-        CancellationToken ct = default)
-        => RunAsync("start_expensive_session", parkingName, durationMinutes, until, end =>
-            sessions.StartAsync(parkingId, licensePlate, durationMinutes, confirmedCostPln, StartMode.BypassCap, _options.MaxSessionCostPln, ct, end), confirmedCostPln);
+            sessions.StartAsync(parkingId, licensePlate, durationMinutes, null, StartMode.FreeOnly, ct, end), null);
 
     [McpServerTool(Name = "start_session_here", Title = "Start parking session here", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Like start_session (MAY COST MONEY), at the parking you're at: the nearest within the radius, measured to " +
@@ -433,12 +422,12 @@ public sealed class ApcoaFlowTools(
         [Description("Your current longitude (decimal degrees)")] double longitude,
         [Description(LicensePlateDescription)] string licensePlate,
         [Description("Length of the stay in minutes. Omit to use the whole free time when free, else the parking's usual duration.")] int? durationMinutes = null,
-        [Description(ConfirmedCostDescription)] decimal? confirmedCostPln = null,
+        [Description(ConfirmedCostDescription)] decimal? confirmedCost = null,
         [Description("Search radius in metres. Omit to use the server's default.")] double? radiusMeters = null,
         [Description(EndTime.ParameterDescription)] string? until = null,
         CancellationToken ct = default)
         => HereAsync("start_session_here", latitude, longitude, radiusMeters, (id, name) => RunAsync("start_session_here", name, durationMinutes, until, end =>
-            sessions.StartAsync(id, licensePlate, durationMinutes, confirmedCostPln, StartMode.Normal, _options.MaxSessionCostPln, ct, end), confirmedCostPln), ct);
+            sessions.StartAsync(id, licensePlate, durationMinutes, confirmedCost, StartMode.Normal, ct, end), confirmedCost), ct);
 
     [McpServerTool(Name = "start_free_session_here", Title = "Start free parking session here", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Like start_free_session (never charges), at the parking you're at: the nearest within the radius, " +
@@ -452,22 +441,22 @@ public sealed class ApcoaFlowTools(
         [Description(EndTime.ParameterDescription)] string? until = null,
         CancellationToken ct = default)
         => HereAsync("start_free_session_here", latitude, longitude, radiusMeters, (id, name) => RunAsync("start_free_session_here", name, durationMinutes, until, end =>
-            sessions.StartAsync(id, licensePlate, durationMinutes, null, StartMode.FreeOnly, _options.MaxSessionCostPln, ct, end), null), ct);
+            sessions.StartAsync(id, licensePlate, durationMinutes, null, StartMode.FreeOnly, ct, end), null), ct);
 
     [McpServerTool(Name = "extend_session", Title = "Extend parking session", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Make a running session longer (session id from get_active_sessions). MAY COST MONEY: free extensions " +
-                 "happen at once; a paid one first returns the price, then call again with confirmedCostPln after the " +
+                 "happen at once; a paid one first returns the price, then call again with confirmedCost after the " +
                  "user agrees. Runs to the longest end at the same price (from the parking's hourly prices, e.g. up to a day " +
-                 "cap; else the next full hour), checked with a quote; the quote and the result say so. Charged to the default saved card, up to this server's cost limit.")]
+                 "cap; else the next full hour), checked with a quote; the quote and the result say so. Charged to the default saved card.")]
     public Task<string> ExtendSessionAsync(
         [Description("The session id (from get_active_sessions)")] string sessionId,
         [Description("The session's parking name as get_active_sessions shows it. Shown in the permission prompt; not sent to the API.")] string parkingName,
         [Description("How many minutes to add.")] int? minutes = null,
-        [Description(ConfirmedCostDescription)] decimal? confirmedCostPln = null,
+        [Description(ConfirmedCostDescription)] decimal? confirmedCost = null,
         [Description("Instead of minutes: the new end of the session, in the parking's local time — \"18:00\" (the next 18:00) or \"2026-12-05 18:00\". Give one of the two.")] string? until = null,
         CancellationToken ct = default)
         => RunAsync("extend_session", parkingName, minutes, until, end =>
-            sessions.ExtendAsync(sessionId, minutes ?? 0, confirmedCostPln, _options.MaxSessionCostPln, ct, end), confirmedCostPln, untilRequired: true);
+            sessions.ExtendAsync(sessionId, minutes ?? 0, confirmedCost, ct, end), confirmedCost, untilRequired: true);
 
     [McpServerTool(Name = "end_session", Title = "End parking session", ReadOnly = false, Destructive = true, Idempotent = true)]
     [Description("End a running session (session id from get_active_sessions) and report the final cost. Always confirm " +
@@ -480,10 +469,10 @@ public sealed class ApcoaFlowTools(
 
     /// <summary><see cref="RunAsync(string, string?, Func{Task{SessionResult}}, decimal?)"/> with a duration given as minutes or as an end time.</summary>
     private Task<string> RunAsync(string tool, string? parkingName, int? minutes, string? until,
-        Func<string?, Task<SessionResult>> body, decimal? confirmedCostPln, bool untilRequired = false)
+        Func<string?, Task<SessionResult>> body, decimal? confirmedCost, bool untilRequired = false)
         => Until(minutes, until, untilRequired) is { } error
-            ? RunAsync(tool, parkingName, () => Task.FromResult(new SessionResult(error, "bad_duration", Error: true)), confirmedCostPln)
-            : RunAsync(tool, parkingName, () => body(string.IsNullOrWhiteSpace(until) ? null : until.Trim()), confirmedCostPln);
+            ? RunAsync(tool, parkingName, () => Task.FromResult(new SessionResult(error, "bad_duration", Error: true)), confirmedCost)
+            : RunAsync(tool, parkingName, () => body(string.IsNullOrWhiteSpace(until) ? null : until.Trim()), confirmedCost);
 
     /// <summary>
     /// Why the minutes / <c>until</c> pair can't be used (both given, or neither when <paramref name="required"/>); null
@@ -503,18 +492,18 @@ public sealed class ApcoaFlowTools(
     }
 
     /// <summary>One log line and the span outcome per write call; soft failures mark the span Error.</summary>
-    private Task<string> RunAsync(string tool, string? parkingName, Func<Task<SessionResult>> body, decimal? confirmedCostPln)
+    private Task<string> RunAsync(string tool, string? parkingName, Func<Task<SessionResult>> body, decimal? confirmedCost)
         => ToolErrors.GuardAsync(tool, logger, async () =>
     {
         using var _ = logger.BeginScope("{Tool}", tool);
-        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ConfirmedCostPln, confirmedCostPln is null ? null : (double)confirmedCostPln.Value);
+        ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ConfirmedCost, confirmedCost is null ? null : (double)confirmedCost.Value);
         var result = await body();
         if (result.Error) ApcoaTelemetry.Fail(result.Outcome, result.Text);
         else ApcoaTelemetry.Outcome(result.Outcome);
-        logger.LogInformation("{Tool} {ParkingName}: {Outcome}; session {SessionId}, {Minutes} min, {Cost} PLN (confirmed {Confirmed})",
+        logger.LogInformation("{Tool} {ParkingName}: {Outcome}; session {SessionId}, {Minutes} min, cost {Cost} (confirmed {Confirmed})",
             tool, parkingName, result.Outcome, result.SessionId ?? "-", result.DurationMinutes?.ToString() ?? "-",
-            result.CostPln?.ToString("0.00", CultureInfo.InvariantCulture) ?? "-",
-            confirmedCostPln?.ToString("0.00", CultureInfo.InvariantCulture) ?? "-");
+            result.Cost?.ToString("0.00", CultureInfo.InvariantCulture) ?? "-",
+            confirmedCost?.ToString("0.00", CultureInfo.InvariantCulture) ?? "-");
         return result.Text;
     });
 

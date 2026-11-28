@@ -17,7 +17,7 @@ public static class ParkingTime
 {
     private static readonly ConcurrentDictionary<string, TimeZoneInfo> Known = new();
 
-    /// <summary>The time zone of a parking at <paramref name="coordinates"/> (Warsaw when unknown).</summary>
+    /// <summary>The time zone of a parking at <paramref name="coordinates"/> (UTC when unknown).</summary>
     public static TimeZoneInfo Zone(Coordinates? coordinates) => ParkingTimeZones.For(coordinates);
 
     /// <summary>Notes the zone of the parking <paramref name="parkingId"/> at <paramref name="coordinates"/> and returns it.</summary>
@@ -27,27 +27,29 @@ public static class ParkingTime
         return Known.GetOrAdd(parkingId, _ => Zone(coordinates));
     }
 
-    /// <summary>The zone of a parking: from memory, else from its details (one call); Warsaw if that fails.</summary>
+    /// <summary>The zone of a parking: from memory, else from its details (one call); UTC if that fails.</summary>
     public static async Task<TimeZoneInfo> GetZoneAsync(IApcoaFlowApi api, string? parkingId, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(parkingId)) return ApcoaFlowEndpoints.AppTimeZone;
+        if (string.IsNullOrEmpty(parkingId)) return ApcoaFlowEndpoints.DefaultTimeZone;
         if (Known.TryGetValue(parkingId, out var zone)) return zone;
         try { return Remember(parkingId, (await api.GetSpaceAsync(parkingId, ct: ct)).Coordinates); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return ApcoaFlowEndpoints.AppTimeZone; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return ApcoaFlowEndpoints.DefaultTimeZone; }
     }
 
-    /// <summary>The zone of a parking seen before; Warsaw otherwise.</summary>
+    /// <summary>The zone of a parking seen before; UTC otherwise.</summary>
     public static TimeZoneInfo Of(string? parkingId) =>
-        parkingId is not null && Known.TryGetValue(parkingId, out var zone) ? zone : ApcoaFlowEndpoints.AppTimeZone;
+        parkingId is not null && Known.TryGetValue(parkingId, out var zone) ? zone : ApcoaFlowEndpoints.DefaultTimeZone;
 
-    /// <summary>The time in the zone of the parking <paramref name="parkingId"/>, named when it isn't Polish time.</summary>
+    /// <summary>The time in the zone of the parking <paramref name="parkingId"/>, "UTC" added when it falls back to UTC.</summary>
     public static string At(DateTimeOffset utc, TimeProvider time, string? parkingId)
     {
         var zone = Of(parkingId);
         return Text.LocalTime(utc, time, zone) + Suffix(zone);
     }
 
-    /// <summary>The zone's name when it isn't the app's (Polish) one, for "18:00 (Europe/Berlin time)"; else empty.</summary>
-    public static string Suffix(TimeZoneInfo zone) =>
-        zone.Id == ApcoaFlowEndpoints.AppTimeZone.Id ? "" : $" ({zone.Id} time)";
+    /// <summary>
+    /// " UTC" for times in UTC (the place isn't known, or the parking's coordinates are at sea); empty for a parking's
+    /// own local time, which every tool says is how times are given.
+    /// </summary>
+    public static string Suffix(TimeZoneInfo zone) => zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime ? " UTC" : "";
 }

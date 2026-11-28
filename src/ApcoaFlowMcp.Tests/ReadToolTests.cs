@@ -77,6 +77,13 @@ public class PlatesTests
     }
 
     [Test]
+    [Arguments("M-AB 123", "MAB123")]       // German, with a hyphen
+    [Arguments("ab 12345", "AB12345")]      // Norwegian
+    [Arguments("AB12 CDE", "AB12CDE")]      // British
+    public async Task Plates_from_other_countries_match_without_hyphens(string typed, string stored) =>
+        await Assert.That(Plates.Find([new Vehicle { Id = "v", LicensePlate = stored }], typed)?.Id).IsEqualTo("v");
+
+    [Test]
     [Arguments("")]
     [Arguments("XYZ999")]
     public async Task Unknown_or_empty_plates_dont_match(string typed) =>
@@ -249,7 +256,7 @@ public class ReadToolTests
     /// </summary>
     internal static SpaceDetails Curve(string id, string name, decimal[] hourly, int? hint = null, int? max = null, decimal? dayMax = null) => new()
     {
-        Id = id, Name = name, DefaultLengthOfStayInMinutes = hint, MaxDuration = max,
+        Id = id, Name = name, DefaultLengthOfStayInMinutes = hint, MaxDuration = max, Coordinates = FakeApi.Ostrow,
         Prices =
         [
             new SpacePriceSection
@@ -388,7 +395,7 @@ public class ReadToolTests
 
         var text = await FakeApi.Tools(api).GetSessionHistoryAsync();
 
-        await Assert.That(text).IsEqualTo("Biedronka Żyrardów - ABC12345, ended 2026-11-26 15:04, 0.00 PLN");
+        await Assert.That(text).IsEqualTo("Biedronka Żyrardów - ABC12345, ended 2026-11-26 14:04 UTC, 0.00 PLN");
     }
 
     [Test]

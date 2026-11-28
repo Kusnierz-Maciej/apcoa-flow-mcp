@@ -53,7 +53,7 @@ public class WriteToolTests
         var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60);
 
         await Assert.That(text).Contains("1 h at Targowiska Miejskie Ostrów Wlkp. III for ABC12345 costs 5.00 PLN, charged at the end to visa ****1234.");
-        await Assert.That(text).Contains("durationMinutes=60 and confirmedCostPln=5.00");
+        await Assert.That(text).Contains("durationMinutes=60 and confirmedCost=5.00");
         await NoStart(api);
     }
 
@@ -67,7 +67,7 @@ public class WriteToolTests
         var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15);
 
         await Assert.That(text).Contains("The same 0.40 PLN covers up to 1 h, so the session will run until about 16:00");
-        await Assert.That(text).Contains("call again with durationMinutes=15 and confirmedCostPln=0.40");
+        await Assert.That(text).Contains("call again with durationMinutes=15 and confirmedCost=0.40");
         await NoStart(api);
     }
 
@@ -77,7 +77,7 @@ public class WriteToolTests
         var api = ForStarts(minutes => minutes <= 60 ? 0.40m : minutes <= 120 ? 0.80m : 5m);
         api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(ReadToolTests.Curve(ParkingId, ParkingName, [0.40m, 0.80m, 1.20m]));
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCostPln: 0.40m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCost: 0.40m);
 
         await Assert.That(text).StartsWith("Started:");
         await Assert.That(text).Contains("It runs until 16:00: 1 h cost the same as the 15 min asked for.");
@@ -139,7 +139,7 @@ public class WriteToolTests
         await Assert.That(quote).Contains("The same 0.40 PLN covers until 16:00, so it will be extended until then");
 
         api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([S(end)], [S(end.AddMinutes(30))]);
-        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCostPln: 0.40m);
+        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCost: 0.40m);
 
         await Assert.That(text).Contains("Extended until 16:00 instead of 15:45: it cost the same.");
         await api.Received(1).UpdateParkingDurationAsync(Arg.Is<UpdateParkingDurationRequest>(r => r != null && r.NewEnd == end.AddMinutes(30)), Arg.Any<CancellationToken>());
@@ -178,7 +178,7 @@ public class WriteToolTests
     {
         var api = ForStarts(_ => 5m);
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 5.00m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCost: 5.00m);
 
         await Assert.That(text).StartsWith("Started:");
         await Assert.That(text).Contains("5.00 PLN, charged at start");
@@ -189,23 +189,29 @@ public class WriteToolTests
     {
         var api = ForStarts(_ => 6m);
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 5m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCost: 5m);
 
         await Assert.That(text).StartsWith("The price changed");
         await NoStart(api);
     }
 
     [Test]
-    public async Task Over_the_cap_only_the_expensive_tool_starts()
+    public async Task Any_cost_in_any_currency_starts_once_the_user_confirms_it()
     {
+        // No cost limit: the user confirms every paid stay. A parking in Austria quotes in euros.
         var api = ForStarts(_ => 150m);
+        FakeApi.Quotes(api, _ => 150m, currency: "EUR");
 
-        var normal = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 150m);
-        await Assert.That(normal).Contains("more than this server's limit of 100.00 PLN");
+        var quote = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60);
+        await Assert.That(quote).Contains("costs 150.00 EUR");
+        await Assert.That(quote).Contains("confirmedCost=150.00 (EUR)");
         await NoStart(api);
 
-        var expensive = await FakeApi.Tools(ForStarts(_ => 150m)).StartExpensiveSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 150m);
-        await Assert.That(expensive).StartsWith("Started:");
+        var confirmed = ForStarts(_ => 150m);
+        FakeApi.Quotes(confirmed, _ => 150m, currency: "EUR");
+        var started = await FakeApi.Tools(confirmed).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCost: 150m);
+        await Assert.That(started).StartsWith("Started:");
+        await Assert.That(started).Contains("150.00 EUR, charged at start");
     }
 
     [Test]
@@ -242,7 +248,7 @@ public class WriteToolTests
             Id = "x", Type = type, Identifier = "****1", IsDefault = true, Flow = flow, RequiredAction = "none", Availability = "available",
         });
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 30, confirmedCostPln: 5m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 30, confirmedCost: 5m);
 
         await Assert.That(text).Contains("Set a saved card as the default in the APCOA Flow app");
         await NoStart(api);
@@ -280,7 +286,7 @@ public class WriteToolTests
             _ => Task.FromResult(new List<Session>()),
             _ => throw new HttpRequestException("connection reset"));
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 5m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCost: 5m);
 
         await Assert.That(text).Contains("couldn't confirm it afterwards. Don't start again");
         await api.Received(1).StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -321,7 +327,7 @@ public class WriteToolTests
         api.StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new StartParkingResponse { ClientSecret = "secret", PendingId = "p" });
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCostPln: 5m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60, confirmedCost: 5m);
 
         await Assert.That(text).Contains("needs a confirmation step");
         await Assert.That(text).Contains("(new-session) was ended at once");
@@ -338,7 +344,7 @@ public class WriteToolTests
         api.GetPendingStartAsync("pend-1", Arg.Any<CancellationToken>())
             .Returns(new PendingStartStatus { Status = "completed", SessionId = "new-session" });
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCostPln: 1m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCost: 1m);
 
         await Assert.That(text).StartsWith("Started: [new-session]");
         await Assert.That(text).Contains("1.00 PLN, charged at start");
@@ -355,7 +361,7 @@ public class WriteToolTests
         api.GetPendingStartAsync("pend-1", Arg.Any<CancellationToken>())
             .Returns(new PendingStartStatus { Status = "failed", FailureReason = "card declined" });
 
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCostPln: 1m);
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 15, confirmedCost: 1m);
 
         await Assert.That(text).Contains("didn't start the session");
         await Assert.That(text).Contains("card declined");
@@ -455,23 +461,6 @@ public class WriteToolTests
             r!.SessionId == "s1" && r.NewEnd == end.AddMinutes(30) && r.PaymentMethodId == CardId), Arg.Any<CancellationToken>());
     }
 
-    [Test]
-    public async Task Extend_counts_what_the_session_already_costs_against_the_cap()
-    {
-        var api = ForStarts(_ => 0m);
-        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns(
-        [
-            new Session { Id = "s1", StartDate = Now, EndDate = Now.AddMinutes(30), SessionCanBeExtended = true,
-                Space = new SessionSpace { Id = ParkingId, Name = ParkingName },
-                Details = [new SessionDetail { Title = "Total", SubTitle = "90", Footer = "PLN" }] },
-        ]);
-        api.GetUpdatedPriceAsync("s1", 3600, Arg.Any<CancellationToken>()).Returns(new PriceQuote { TotalPrice = "PLN 20.00" });
-
-        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 60, confirmedCostPln: 20m);
-
-        await Assert.That(text).Contains("with the 90.00 PLN the session already costs");
-        await api.DidNotReceive().UpdateParkingDurationAsync(Arg.Any<UpdateParkingDurationRequest>(), Arg.Any<CancellationToken>());
-    }
 
     [Test]
     public async Task Extend_done_but_not_rereadable_says_dont_extend_again()
@@ -537,7 +526,7 @@ public class WriteToolTests
             .Returns(ExtendAnswer(new UpdateParkingDurationResponse { Status = "awaitingPayment", PendingId = "p1" }));
         api.GetPendingStartAsync("p1", Arg.Any<CancellationToken>()).Returns(new PendingStartStatus { Status = "failed", FailureReason = "card declined" });
 
-        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCostPln: 0.40m);
+        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCost: 0.40m);
 
         await Assert.That(text).Contains("didn't extend the session");
         await Assert.That(text).Contains("card declined");
@@ -555,7 +544,7 @@ public class WriteToolTests
             .Returns(ExtendAnswer(new UpdateParkingDurationResponse { Status = "awaitingPayment", PendingId = "p1" }));
         api.GetPendingStartAsync("p1", Arg.Any<CancellationToken>()).Returns(new PendingStartStatus { Status = "completed", SessionId = "s1" });
 
-        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCostPln: 0.40m);
+        var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 15, confirmedCost: 0.40m);
 
         await Assert.That(text).StartsWith("Extended:");
         await Assert.That(text).Contains("until 15:45");
@@ -609,7 +598,7 @@ public class WriteToolTests
         var text = await FakeApi.Tools(api).ExtendSessionAsync("s1", ParkingName, 60);
 
         await Assert.That(text).Contains("costs 4.00 PLN");
-        await Assert.That(text).Contains("confirmedCostPln=4.00");
+        await Assert.That(text).Contains("confirmedCost=4.00");
         await api.DidNotReceive().UpdateParkingDurationAsync(Arg.Any<UpdateParkingDurationRequest>(), Arg.Any<CancellationToken>());
     }
 

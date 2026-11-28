@@ -22,7 +22,7 @@ internal static class ToolRegistration
 
     /// <summary>
     /// Argument binding: the SDK defaults plus leniency for how clients and models actually send values —
-    /// numeric parameters (<c>durationMinutes</c>, <c>confirmedCostPln</c>, coordinates…)
+    /// numeric parameters (<c>durationMinutes</c>, <c>confirmedCost</c>, coordinates…)
     /// also accept numbers sent as JSON strings (<c>"1800"</c>), and string parameters accept JSON numbers
     /// (<see cref="LenientStringConverter"/>). Without this, such calls fail before the tool runs with an opaque
     /// error.

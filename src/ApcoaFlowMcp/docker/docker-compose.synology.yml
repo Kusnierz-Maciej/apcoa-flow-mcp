@@ -11,7 +11,6 @@ services:
       - ASPNETCORE_ENVIRONMENT=Production
       # Non-secret settings — all overridable via env (Section__Key convention).
       # Defaults shown; uncomment to change.
-      #- ApcoaFlow__MaxSessionCostPln=100
       #- ApcoaFlow__CurrentLocationRadiusMeters=300
       # MCP prompts (user-picked shortcuts like "Park here for free"); false = advertise none.
       #- Prompts__Enabled=true

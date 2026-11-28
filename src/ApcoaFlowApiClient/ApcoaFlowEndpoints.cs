@@ -28,13 +28,20 @@ public static class ApcoaFlowEndpoints
         ["Accept-Language"] = "en",
     };
 
-    /// <summary>The app sends the device's UTC offset in minutes (<c>60</c> in Poland in winter).</summary>
+    /// <summary>
+    /// The app sends the device's UTC offset in minutes (<c>60</c> in Poland in winter). It changes nothing in the
+    /// answers (2026-11-28: history, details, quotes, sessions, profile identical for 60, 0 and −300); the server sends
+    /// the offset of <see cref="DefaultTimeZone"/>.
+    /// </summary>
     public const string TimezoneOffsetHeader = "X-Timezone-Offset";
 
-    /// <summary>Time zone used for <see cref="TimezoneOffsetHeader"/>: the MCP serves Polish parkings.</summary>
-    public static readonly TimeZoneInfo AppTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+    /// <summary>
+    /// The zone for times whose place isn't known (history entries, a parking without a position): <b>UTC</b>, and
+    /// such times are labelled "UTC". Times of a known parking use its own zone (<see cref="ParkingTimeZones"/>).
+    /// </summary>
+    public static readonly TimeZoneInfo DefaultTimeZone = TimeZoneInfo.Utc;
 
     /// <summary>The current <see cref="TimezoneOffsetHeader"/> value.</summary>
     public static string TimezoneOffsetMinutes(DateTimeOffset now) =>
-        ((int)AppTimeZone.GetUtcOffset(now).TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ((int)DefaultTimeZone.GetUtcOffset(now).TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
