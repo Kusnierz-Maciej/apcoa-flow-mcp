@@ -129,6 +129,14 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
     **silently ignored**: same price, `promocode: null`, no error. A real code hasn't been seen yet.
 - `GET /api/v1/prices/lengthOfStayPresets?spaceId&licensePlateId&startDate` (the app's duration presets) didn't
   answer within 20–30 s twice: not used.
+- **Automatic payment at plate-recognition (ANPR) parkings** (2026-11-28, app code + read-only probe, not used):
+  `GET /api/v1/users/settings` → `{autoPayment: {maxAmount, currency, displayAmount} | null}` — the app's "ANPR
+  automatic payment limit", set with `PUT users/updateAutoPaymentLimitSetting {maxAmount, currency}`; per vehicle
+  `isAnprAutoPaymentEnabled` / `canEditANPR` ("ANPR automatic payment" toggle). It caps what APCOA charges
+  automatically for sessions that camera parkings start and end by themselves; the app shows it only on Settings and
+  the vehicle card, never in the start or extend flow. It doesn't apply to sessions started or extended through this
+  server (explicit, quoted, confirmed — and the start tools refuse plate-recognition parkings), so the server ignores
+  it (user's decision). Test account: `autoPayment: null`, auto-payment off.
 - `GET /api/v1/benefits` → `[]` on both accounts so far (vouchers, subscriptions, contracts live here).
 - **Quote an extension**: `GET /api/v1/prices/updatedPrice?sessionId&duration` (seconds to add) → the same shape,
   with the new `endDate`. This is exactly what the web app does (2026-11-28, Chrome, a free Ostrów session): "EXTEND

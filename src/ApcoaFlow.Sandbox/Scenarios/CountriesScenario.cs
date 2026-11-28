@@ -16,6 +16,9 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// 1 hour", "Max day price"); rules are in the local language. The test car quotes everywhere.
 /// FOUND (2026-11-28): a name-only search anchored in Poland finds Tromsø, Aalborg and Newcastle parkings the same as
 /// from a local position (the anchor only orders); "Mannheim" finds nothing (the search doesn't match that address).
+/// FOUND (2026-11-28): accounts have no currency (profile: no currency/country); the parking's tariff sets it. APCOA's
+/// own per-currency limit (users/settings autoPayment) is the ANPR automatic payment limit for camera parkings only —
+/// not used by the server (see API-NOTES).
 /// </summary>
 public sealed class CountriesScenario : IScenario
 {
