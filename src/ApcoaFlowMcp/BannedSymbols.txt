@@ -1,0 +1,2 @@
+M:ApcoaFlowApiClient.ServiceCollectionExtensions.AddApcoaFlowApiClient(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.IHttpClientBuilder},Microsoft.Extensions.Configuration.IConfiguration);Use AddCachingApcoaFlowApiClient: tools get the API through CachingApcoaFlowApi
+T:Refit.RestService;Don't create an API client by hand: AddCachingApcoaFlowApiClient wraps it in CachingApcoaFlowApi

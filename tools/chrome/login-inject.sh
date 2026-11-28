@@ -6,8 +6,11 @@
 #
 #   1. tools/chrome/login-inject.sh                     (OUT_DIR defaults to src/ApcoaFlow.Sandbox/out: gitignored,
 #                                                        and inside the Chrome MCP's workspace root)
-#   2. open https://app.apcoaflow.com/ in the MCP page, evaluate_script(sourcePath=OUT_DIR/inject-token.js)
-#   3. rm OUT_DIR/inject-token.js, navigate_page to https://app.apcoaflow.com/ (the app refreshes the token itself)
+#   2. open https://app.apcoaflow.com/ in the MCP page, evaluate_script(sourcePath=OUT_DIR/inject-token.js) in the
+#      DEFAULT (function) format — format=script only defines the function and returns undefined; it must answer
+#      "injected, token len …"
+#   3. rm OUT_DIR/inject-token.js, navigate_page to https://app.apcoaflow.com/ (the app refreshes the token itself);
+#      check it's the test account (My Vehicles: the test car) — Chrome's profile keeps the previous sign-in otherwise
 #   4. evaluate_script(sourcePath=OUT_DIR/guard.js) to block writes; re-run after every navigation or reload
 #
 # Signing in by hand in the MCP Chrome fails on the bot check (Cloudflare Turnstile), hence this. Each run signs in

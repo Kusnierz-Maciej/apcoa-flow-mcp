@@ -29,7 +29,7 @@ public sealed class Pricing(IApcoaFlowApi api, TimeProvider time)
     /// </summary>
     public async Task<SpaceDetails> DetailsWithCurveAsync(string parkingId, CancellationToken ct)
     {
-        return await api.GetParkingAsync(parkingId, TariffTable.CurveHours, ct);
+        return await api.GetSpaceAsync(parkingId, TariffTable.CurveHours, ct);
     }
 
     /// <summary>

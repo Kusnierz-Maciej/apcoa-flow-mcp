@@ -29,6 +29,9 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// FOUND (2026-11-28, web app in Chrome, recon docs/captures/0011): details without priceOptions; the duration picker
 /// (+30 min / +1 h / +5 h / +1 d / end date) sends one dated quote per change (prices + StartDate), preselects
 /// defaultLengthOfStayInMinutes (Biedronka 90 → 0.00), never shows "free until" or "same price until".
+/// FOUND (2026-11-28, web app, a free Ostrów session): "EXTEND TIME" opens the same picker, starting at the session's
+/// end (button CHANGE); after the clicks settle it sends ONE GET prices/updatedPrice?sessionId&amp;duration=&lt;seconds
+/// added&gt; (+25 h 30 min → duration=91800 → totalPrice 0.00, endDate). No table, no presets, no same-price search.
 /// </summary>
 public sealed class ParkingPricingScenario : IScenario
 {

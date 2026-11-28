@@ -16,6 +16,10 @@ open only the topic you need.
 
 ## Debugging API / MCP issues — use ApcoaFlow.Sandbox
 
+The server gets the API client through **`CachingApcoaFlowApi`** (registered by `AddCachingApcoaFlowApiClient`; it
+remembers what passes by, e.g. each parking's time zone). `src/ApcoaFlowMcp/BannedSymbols.txt` makes registering the
+plain client or creating one by hand a compile error (RS0030) — add caching there, not around individual calls.
+
 The API client is `src/ApcoaFlowApiClient`; what the API does (hosts, sign-in, endpoints, quirks, test parkings) is
 in `docs/API-NOTES.md`.
 

@@ -79,7 +79,7 @@ if (telemetry.Enabled)
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<IApcoaFlowCredentialProvider, HttpContextCredentialProvider>();
-builder.Services.AddApcoaFlowApiClient(
+builder.Services.AddCachingApcoaFlowApiClient(
     rateLimit: builder.Configuration.GetSection(ApcoaFlowRateLimitOptions.Section));
 builder.Services.AddScoped<ParkingFinder>();
 builder.Services.AddScoped<Pricing>();

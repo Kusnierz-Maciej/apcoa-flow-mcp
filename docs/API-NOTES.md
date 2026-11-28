@@ -125,7 +125,11 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
   answer within 20–30 s twice: not used.
 - `GET /api/v1/benefits` → `[]` on both accounts so far (vouchers, subscriptions, contracts live here).
 - **Quote an extension**: `GET /api/v1/prices/updatedPrice?sessionId&duration` (seconds to add) → the same shape,
-  with the new `endDate`.
+  with the new `endDate`. This is exactly what the web app does (2026-11-28, Chrome, a free Ostrów session): "EXTEND
+  TIME" opens the start picker at the session's end, and once the clicks settle it sends one `updatedPrice` with
+  the seconds added (+25 h 30 min → `duration=91800`), shows `totalPrice` and the new end, and confirms with CHANGE.
+  The app never searches for a longer stay at the same price; the server's same-price stretch is its own addition,
+  every candidate priced with this same call.
 
 ## Sessions
 

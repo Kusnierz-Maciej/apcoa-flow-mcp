@@ -38,6 +38,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- BannedSymbols.txt: compile errors for mistakes such as registering the API client without its caching decorator. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+        <AdditionalFiles Include="BannedSymbols.txt" />
         <ProjectReference Include="..\ApcoaFlowApiClient\ApcoaFlowApiClient.csproj" />
     </ItemGroup>
 

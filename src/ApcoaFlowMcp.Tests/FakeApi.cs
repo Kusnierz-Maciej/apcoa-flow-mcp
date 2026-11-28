@@ -32,8 +32,10 @@ internal static class FakeApi
         return api;
     }
 
-    public static ApcoaFlowTools Tools(IApcoaFlowApi api, DateTimeOffset? now = null)
+    /// <summary>The tools as the server builds them: over the caching decorator (calls still reach the fake <paramref name="api"/>).</summary>
+    public static ApcoaFlowTools Tools(IApcoaFlowApi fake, DateTimeOffset? now = null)
     {
+        IApcoaFlowApi api = new CachingApcoaFlowApi(fake);
         var time = new FixedTime(now ?? Now);
         var pricing = new Pricing(api, time);
         return new ApcoaFlowTools(api, new ParkingFinder(api), pricing, new Sessions(api, pricing, time, NullLogger<Sessions>.Instance),
