@@ -72,12 +72,14 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   - Without a position: arbitrary order, and **parkings that aren't on the map**: other ids than with a position, no
     coordinates and no address (in the hit and in their details), though they quote. With a position every hit is a
     mapped parking with an address (pinned by `FreeOptionsContractTests`). So the server always searches with a
-    position (the user's, else the middle of Poland).
+    position (the user's, else an anchor in the middle of Poland — it only orders the hits: "Tromsø", "Aalborg",
+    "Newcastle" give the same parkings from there as from a local position, 2026-11-28).
   - `places` are geocoded streets/towns, not spaces.
 - `GET /api/v1/spaces/getByBoundingBox?NELatitude&NELongitude&SWLatitude&SWLongitude&Zoom` → map pins `[{id, name,
   coordinates, parkingType: "startStop" | "anpr", chargingType, mapPinImage, geoBorder, isMunicipality}]`
   (`[]` for an empty view, 500 without parameters). `Zoom` changes nothing and there's no cap: the whole of Poland
-  returns all 525 pins (2026-11-27).
+  returns all 525 pins (2026-11-27), a Europe-wide box all 5,504 (2026-11-28: PL, SE, NO, DK, GB, IT, AT, DE — pinned
+  by a live test; 3 pins have wrong, at-sea coordinates).
   - **`geoBorder`** is the space's outline, when it has one (78 of 525 Polish spaces, 2026-11-27):
     `{coordinates: [{latitude, longitude}, …], color: null}`, a closed ring (last point = first). Only these pins
     carry it; search hits and space details don't.
@@ -86,7 +88,11 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   price}], description}], allowedPSPs, hasLengthOfStayPreset, ctaButtonType: "startParking", isMunicipality,
   countryCode, disclaimer, canStartCharging, hasAvailableContracts, hasPrebooking, hasFlexiPermits, …}`. `prices` is
   the readable tariff table: "Up to 1 hour", "Up to 2 hours" (dated: a stay of that length starting now) and "Max day
-  price" (the general day cap, **not** dated: Ostrów says 0.00 while a dated Saturday day costs 5.00).
+  price" (hour 24: the **current day's maximum**, not a dated 24 h stay — see `priceOptions` below). Prices are
+  "<CUR> 0.00" in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP (sandbox `countries`); labels are English
+  everywhere, `description` (the operator's rules) is in the local language. A UK parking had no rows at all (quotes
+  work). Most non-Polish parkings quote `prepaymentMode: "none"` (charged at the end); `allowedPSPs` vary
+  (`stripe`; Norway also `vipps`, `nets`; UK `nmi`).
   **`priceOptions`** (2026-11-28, from the app code; sandbox `parking-pricing`): whole hours, repeated
   (`?priceOptions=1&priceOptions=2…`), replace the rows with one "Up to N hours" row per hour asked — the dated price
   curve, e.g. Przy Ratuszu at night +0.40/h until 08:00 then +1.30/h; Ostrów on Saturday 00:08 free up to 5 h, 3.00

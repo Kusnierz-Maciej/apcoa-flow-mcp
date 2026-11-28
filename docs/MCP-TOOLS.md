@@ -5,7 +5,9 @@ whenever a tool is added, renamed, or changes its parameters, behaviour or outpu
 API's naming, except that a parking (the API's "space") is always called a parking: a parking is the place, a
 session is parking there.
 
-The 2.0.0 tool set is being rebuilt around the current APCOA Flow API; tools are added here as they land.
+This is the 2.0.0 tool set, for the current APCOA Flow app and its API (parkings in Poland, Sweden, Norway, Denmark,
+Italy, Austria, Germany and the UK). Amounts are in the parking's currency as APCOA quotes them; times are the
+parking's local time (UTC, labelled, when the place isn't known).
 
 All tool errors come back as `"isError": true` with a plain message, e.g.:
 
@@ -32,7 +34,7 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
 
 | Input | |
 |---|---|
-| `query` | Name or text: shop brand ("Biedronka" — shop parkings that come with free time), town, street, postcode or the parking's location code. Optional when a position is given. |
+| `query` | Name or text: shop brand ("Biedronka" — shop parkings that come with free time), town ("Tromsø"), street, postcode or the parking's location code. Optional when a position is given. |
 | `latitude`, `longitude` | Position to search around. |
 | `radiusMeters` | Without a query: the radius around the position (default 2000). |
 | `licensePlate` | Optional, one of the account's vehicles: the free time in the first 5 summaries is then checked for it with one quote each (`free now for up to …`, `free now for at least …`, `free now (get_price says for how long)` or `paid now`). A bit slower. |
@@ -49,10 +51,18 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
   ("Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the current
   day's maximum, not the price of a 24 h stay: `get_price` gives that).
 
+Near a position (summaries left out here):
+
 ```
 [3f6f0269-d77a-4ff6-bc88-8ac41c7b7e3f] SPP Czarny Dunajec - you are inside it - Czarny Dunajec, 34-470 Poland (code 26397)
 [7138743d-7fe6-4c6a-a328-6280601d04f6] SPP Czarny Dunajec Abonamentowy - 23 m (to its edge) - Czarny Dunajec, 34-470 Poland
 [7acd8ec5-4e5e-4662-ae8b-a8be2a60d6ba] SPP Czarny Dunajec - parking w pasie ruchu drogowe - 84 m - Czarny Dunajec, 34-470 Poland (code 29086)
+```
+
+By name, in another country:
+
+```
+[14bd368f-ab4b-4f5d-8e4c-623657ba6d53] UNN Åsgård - Tromsø, TROMSØ, 9016 Norway (code 9213) - Up to 1 hour NOK 7.00 · Up to 2 hours NOK 14.00 · Max day price NOK 252.00
 ```
 
 ```
@@ -72,7 +82,8 @@ Everything about one parking. Read-only, idempotent. Input: `parkingId`.
   starting now costs hour by hour for the next day (from the parking's own price curve, the same for every vehicle),
   and the rules as the operator writes them. For your vehicle (a shop's free time may be used
   up), use `get_price`.
-- **Amenities**: EV charging, season tickets, pre-booking, flexi permits, municipal parking; payment (card, Stripe).
+- **Amenities**: EV charging, season tickets, pre-booking, flexi permits, municipal parking; payment providers
+  (Stripe; in Norway also Vipps and Nets).
 
 ```
 [3f6f0269-d77a-4ff6-bc88-8ac41c7b7e3f] SPP Czarny Dunajec (location code 26397)
@@ -110,6 +121,10 @@ Biedronka Opole ul. Ozimska 48, ABC12345, 2 h from now: 2.00 PLN (charged at sta
 Free for up to 1 h 30 min for this vehicle right now; longer stays cost money.
 ```
 
+```
+UNN Åsgård, ABC12345, 1 h 38 min from now (until 23:30): 14.00 NOK (charged at the end).
+```
+
 "Charged at start" (pre-pay) or "charged at the end" (post-pay) says when the default card is charged.
 
 ## `get_active_sessions`
@@ -126,11 +141,11 @@ With none: `No parking session is running.`
 
 ## `get_session_history`
 
-The 10 most recent sessions, newest first: parking, plate, when it ended, cost (the state is added when it isn't
-`billed`). Read-only, idempotent.
+The 10 most recent sessions, newest first: parking, plate, when it ended (in **UTC**: history entries carry only the
+parking's name, not where it is), cost (the state is added when it isn't `billed`). Read-only, idempotent.
 
 ```
-Biedronka Żyrardów ul. Legionów Polskich 61 - ABC12345, ended 2026-11-26 15:04, 0.00 PLN
+Biedronka Żyrardów ul. Legionów Polskich 61 - ABC12345, ended 2026-11-26 14:04 UTC, 0.00 PLN
 ```
 
 With none: `No past parking sessions on the account.`

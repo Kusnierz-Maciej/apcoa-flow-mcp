@@ -13,11 +13,11 @@ A **parking** is the place; a **session** is parking there.
 | Tool | Description |
 |---|---|
 | `get_vehicles` | The vehicles (license plates) on the account, with the default flagged and the user's description. |
-| `find_parkings` | Parkings by name or text (brand like "Biedronka", town, street, postcode, location code) and/or near a position, through APCOA's own search; near a position nearest first, measured to the parking's outline when it has one. With a plate, the first results also say whether they're free for that car right now and for how long. |
-| `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (what a stay starting now costs, hour by hour, and the rules), amenities (EV charging, season tickets, pre-booking). |
+| `find_parkings` | Parkings by name or text (brand like "Biedronka", town like "Tromsø", street, postcode, location code) and/or near a position, through APCOA's own search; near a position nearest first, measured to the parking's outline when it has one. The first 5 results get a short summary: free time, then the prices as the APCOA Flow app shows them (`Up to 1 hour NOK 7.00 · Up to 2 hours NOK 14.00 · Max day price NOK 252.00`); with a plate, the free time is checked for that car. |
+| `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (the prices as the app shows them, what a stay starting now costs hour by hour, and the operator's rules), amenities (EV charging, season tickets, pre-booking). |
 | `get_price` | The price of a stay starting now for one of your vehicles (free time included), and how long it can be free. Give a length or an end time (`until`: "18:00"); the start and extend tools take `until` too. |
-| `get_active_sessions` | Running sessions with time left. |
-| `get_session_history` | Recent sessions with cost. |
+| `get_active_sessions` | Running sessions with time left, in the parking's local time. |
+| `get_session_history` | Recent sessions with cost (times in UTC: history entries don't say where the parking is). |
 | `start_session` | Start a session. **May cost money**: free starts at once; paid returns the price first (a stay always runs to the longest one at the same price, and says so) and starts on a second call with the exact `confirmedCost` (in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP). No cost limit: the user confirms every paid stay. Paid only with the account's default saved card. |
 | `start_free_session` | Start only if free for the vehicle right now (any free time included); never charges. Defaults to the whole free time. |
 | `start_session_here` / `start_free_session_here` | The same at the parking you're at (nearest by outline or pin); lists the candidates when GPS can't tell two apart. |
@@ -43,7 +43,10 @@ sessions:
 They are defaults: if you have your own instructions or skills for APCOA parking, those should win (the prompt text
 asks the model to prefer them — a hint, not enforced). Turn prompts off with `Prompts__Enabled=false`.
 
-Cost, duration and distance are user-facing in PLN, minutes and metres respectively.
+Amounts are in the parking's currency as APCOA quotes them (PLN, EUR, SEK, NOK, DKK, GBP — parkings in Poland,
+Sweden, Norway, Denmark, Italy, Austria, Germany and the UK), durations in minutes, distances in metres. Times are the
+parking's local time (from its position, so right wherever you are); a time whose place isn't known is in UTC and
+says so.
 
 See [`docs/MCP-TOOLS.md`](docs/MCP-TOOLS.md) for the detailed tool reference (inputs + example outputs)
 and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA Flow API.
@@ -55,6 +58,9 @@ and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA F
 - **Sign-in** with e-mail + password needs the e-mail to be verified in the APCOA Flow app.
 - **Pre-pay** parkings charge at start and don't refund an early stop.
 - **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
+- **Same price, longer stay** looks at most 23 h ahead (the parking's hourly prices end there); longer stays are
+  still quoted exactly.
+- **History** times are in UTC (history entries carry only the parking's name).
 - Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,
   permits/passes/season tickets, receipts or invoices.
 
@@ -241,7 +247,7 @@ Code works the same way, or send the legacy headers (`X-Api-Key: dev-key` +
 The Inspector's CLI mode (scripted `tools/list --strict`, tool calls) is described in `CLAUDE.md`.
 
 To see exactly what goes over the wire, use the diagnostic sandbox — see `CLAUDE.md`
-(`dotnet run --project src/ApcoaFlow.Sandbox`). Write tests only on a parking with a dated PLN 0.00 quote for
+(`dotnet run --project src/ApcoaFlow.Sandbox`). Write tests only on a parking with a dated 0.00 quote for
 the test car (see "Test parkings" in [`docs/API-NOTES.md`](docs/API-NOTES.md)); any other start can cost money.
 
 Claude Code config (`.mcp.json` in the project root or `~/.claude/mcp.json`):
@@ -327,8 +333,9 @@ never hammers the backend. Calls over the limit wait rather than fail.
 
 Tests use TUnit (run via Microsoft.Testing.Platform) and come in three kinds:
 
-- **Unit** (`ApcoaFlowMcp.Tests`) — tools against a mocked API, tool errors, annotations and schemas, telemetry
-  tags, the startup settings validators, and the whole OAuth flow against an in-memory server. No credentials, no
+- **Unit** (`ApcoaFlowMcp.Tests`) — tools against a mocked API (through the same caching decorator the server
+  uses), tool errors, annotations and schemas, telemetry tags, the startup settings validators, and the whole OAuth
+  flow against an in-memory server. No credentials, no
   network.
 - **Offline** (`ApcoaFlowApiClient.Tests`, no `LiveApi` category) — the API client against a fake network: sign-in,
   token refresh and re-login, the retry after a refused token, request and response formats. No credentials, no
@@ -364,12 +371,15 @@ CI against the latest release, and an issue is opened (or updated) when they fai
 
 - run **one at a time** (never in parallel) — one real account, one rate limit;
 - focus on **free options**: read-only checks of search, free time in quotes and parking details, plus one free
-  session cycle per run on a parking whose dated quote is PLN 0.00 (the reusable test parking, else a parking found
+  session cycle per run on a parking whose dated quote is 0.00 (the reusable test parking, else a parking found
   with the query "Biedronka"; skipped when none is free). Nothing paid, and nothing relies on a grace period;
 - use the account's first registered vehicle (never a hard-coded plate);
 - end any running session once when the run starts (so a crashed run is cleaned up by the next one) and after each
   test class;
-- make one wrong-password login per run.
+- make one wrong-password login per run;
+- check the zoomed-out map still shows parkings in every country we know (failing when one disappears, warning about
+  a new one), that prices in every country parse with their currency, and that the price rows still come in the
+  order asked (and read as the app shows them).
 
 Pull requests run only the unit + offline tests — including the whole OAuth sign-in flow against an in-memory
 server with a mocked APCOA (`OAuthFlowTests`) — plus `tools/inspector-check.sh` in its offline mode: the official MCP

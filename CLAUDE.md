@@ -57,7 +57,7 @@ path at the end — read the `.http` files there to analyse the issue.
 
 ### Safety — sessions can be billable
 
-Keep casual probing **read-only**. Write (start / extend / stop) only on a parking with a **dated PLN 0.00 quote**
+Keep casual probing **read-only**. Write (start / extend / stop) only on a parking with a **dated 0.00 quote**
 for the test car (`docs/API-NOTES.md` "Test parkings": Ostrów Wlkp. III outside Sat 06–15, or a Biedronka inside its
 free window), and only with the user's OK.
 
@@ -105,9 +105,20 @@ I --method tools/call --tool-name get_vehicles
   user-secrets, id `apcoa-flow-mcp`; otherwise pass `-e ApcoaFlow__Email=… -e ApcoaFlow__Password=…`):
   `npx -y @modelcontextprotocol/inspector --cli --method tools/list -e DOTNET_ENVIRONMENT=Development dotnet run --project src/ApcoaFlowMcp -- --stdio 2>/dev/null`
 - **Safety:** same as the sandbox — read tools freely; session-starting tools only on a parking with a dated
-  PLN 0.00 quote, with the user's OK.
+  0.00 quote, with the user's OK.
 - For the OAuth sign-in page and other UI, use the Inspector web UI (`npx @modelcontextprotocol/inspector`,
   transport Streamable HTTP) — see README.
+
+## Keep every *.md file up to date
+
+Every change that affects behaviour, tools, settings, tests or findings updates **all** Markdown files it touches,
+in the same change — not just the obvious one. Before committing, check each of them against the change:
+`README.md` (tool table, known limitations, settings, tests), `docs/MCP-TOOLS.md` (inputs, outputs, examples),
+`docs/API-NOTES.md` (dated findings, "Contracts guarded by live tests", "Trusted, not tested"),
+`docs/OPENTELEMETRY.md` (tags, outcomes), this `CLAUDE.md`, and `.claude/skills/*/SKILL.md`. Outside this repo: the
+guidelines (unofficial-mcp-framework) for new patterns, and the recon repo's plan and draft skill
+(`docs/skill-apcoa-parking-2.0.md`) for tool changes. A quick check: `git grep` the old names and wording across
+`'*.md'`.
 
 ## Configuration conventions
 
@@ -140,7 +151,7 @@ the latest release.
   sessions also end them after every test (`[After(Test)]`).
 - Use the account's **first registered vehicle** (`LiveApi.FirstRegisteredCar`); never hard-code a plate or id, and
   don't cache account data between tests (tests must not depend on each other).
-- Start sessions **only on a parking with a dated PLN 0.00 quote** for that vehicle, checked right before the start:
+- Start sessions **only on a parking with a dated 0.00 quote** for that vehicle, checked right before the start:
   Ostrów Wlkp. III by default, else a `search`-found Biedronka inside its free window (once per 4 h per parking:
   rotate). See "Test parkings" in `docs/API-NOTES.md`.
 - **Countries on the map**: `CountriesByZone` in `Live/FreeOptionsContractTests.cs` lists the countries with parkings
