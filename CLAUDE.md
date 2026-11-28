@@ -109,6 +109,15 @@ I --method tools/call --tool-name get_vehicles
 - For the OAuth sign-in page and other UI, use the Inspector web UI (`npx @modelcontextprotocol/inspector`,
   transport Streamable HTTP) — see README.
 
+## Working rules
+
+- **Review before commit.** After a change, first **summarise it** (what changed, why, tests, docs) and **ask the user
+  to commit**; commit (and push) only after they say so. They review every change before it's committed.
+- **A failing test is a question, not an obstacle.** When a test fails, first check whether the change broke the
+  business or logical behaviour the test guards (read the test's comments and its name; for live tests the contract in
+  `docs/API-NOTES.md`). Change the test only when the behaviour it guards was changed on purpose — and say so in the
+  summary. Never edit a test just to make it pass.
+
 ## Keep every *.md file up to date
 
 Every change that affects behaviour, tools, settings, tests or findings updates **all** Markdown files it touches,
