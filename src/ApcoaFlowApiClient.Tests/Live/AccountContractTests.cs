@@ -111,4 +111,22 @@ public class AccountContractTests
         await Assert.That(ex!.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         await Assert.That(ApcoaFlowApiError.TryRead(ex)?.Code).IsEqualTo(ApcoaFlowApiError.Codes.SessionNotFound);
     }
+
+    [Test]
+    public async Task History_list_still_has_no_parking_id()
+    {
+        // The history list names the parking but has no parking id (2026-11-28), so the server maps names to ids
+        // (ParkingTime.IdByName, from every parking it sees and from history details). When this fails the list carries
+        // an id: switch the history to it and drop the name cache.
+        var history = await LiveApi.Api.GetSessionsHistoryAsync();
+        if (history.Count == 0) Skip.Test("No history on the test account.");
+
+        var idFields = history.SelectMany(h => h.Extra?.Keys ?? Enumerable.Empty<string>())
+            .Where(k => k.Contains("space", StringComparison.OrdinalIgnoreCase) || k.Contains("parking", StringComparison.OrdinalIgnoreCase)
+                        || k.Equals("tariffCode", StringComparison.OrdinalIgnoreCase))
+            .Distinct().ToList();
+
+        await Assert.That(idFields).IsEmpty()
+            .Because("sessionsHistory now says which parking: use it instead of the name → id cache (ParkingTime.IdsByName)");
+    }
 }

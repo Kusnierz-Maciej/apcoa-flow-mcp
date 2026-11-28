@@ -141,11 +141,16 @@ With none: `No parking session is running.`
 
 ## `get_session_history`
 
-The 10 most recent sessions, newest first: parking, plate, when it ended (in **UTC**: history entries carry only the
-parking's name, not where it is), cost (the state is added when it isn't `billed`). Read-only, idempotent.
+The 10 most recent sessions, newest first: parking, plate, when it ended (the parking's local time), cost (the state
+is added when it isn't `billed`). Read-only, idempotent.
+
+History entries name the parking but carry no id (2026-11-28; a live test fails once they do). The parking's id comes
+from a **name → id** memory filled whenever the server sees a parking (details, search results, map pins, running
+sessions); for a name not seen yet, from that entry's detail (`sessionsHistory/{id}` has `spaceId`) — once per
+parking. The zone then comes from the id. If that fails, the time is shown in UTC, labelled.
 
 ```
-Biedronka Żyrardów ul. Legionów Polskich 61 - ABC12345, ended 2026-11-26 14:04 UTC, 0.00 PLN
+Biedronka Żyrardów ul. Legionów Polskich 61 - ABC12345, ended 2026-11-26 15:04, 0.00 PLN
 ```
 
 With none: `No past parking sessions on the account.`
@@ -194,8 +199,8 @@ end. Give minutes or `until`, not both. A paid quote then says to call again wit
 coordinates through an offline time-zone map (GeoTimeZone; a live test checks every parking on the map resolves) and
 is kept in memory whenever the server sees that parking (any details call, search result or map pin). A parking
 whose coordinates are at sea (a few have wrong ones) is shown in UTC. A running session whose parking wasn't
-seen yet costs one details call. Times whose place isn't known are in **UTC and labelled** ("14:04 UTC"): history
-entries (they carry only the parking's name), and a parking without a position. (The APCOA web app shows times in the browser's own zone.)
+seen yet costs one details call. Times whose place isn't known are in **UTC and labelled** ("14:04 UTC"): a parking
+without a position, or a history entry whose parking can't be found. (The APCOA web app shows times in the browser's own zone.)
 
 **Same price, longer stay** (every mode — minutes, `until`, free and paid starts, extensions): a free stay runs to the
 end of the free window; a paid start to the longest stay at the same price from the parking's hourly prices; an

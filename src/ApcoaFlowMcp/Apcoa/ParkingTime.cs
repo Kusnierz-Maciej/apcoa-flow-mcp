@@ -17,6 +17,21 @@ public static class ParkingTime
 {
     private static readonly ConcurrentDictionary<string, TimeZoneInfo> Known = new();
 
+    // Parking name → parking id, for the session history: its entries name the parking but carry no id (2026-11-28).
+    // Returns the id (not a zone) so that switching to ids, once history has them, only drops this map. The live test
+    // History_list_still_has_no_parking_id says when.
+    private static readonly ConcurrentDictionary<string, string> IdsByName = new(StringComparer.Ordinal);
+
+    /// <summary>Notes that the parking called <paramref name="name"/> has the id <paramref name="parkingId"/>.</summary>
+    public static void RememberName(string? name, string? parkingId)
+    {
+        if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrEmpty(parkingId)) IdsByName[name.Trim()] = parkingId;
+    }
+
+    /// <summary>The id of the parking called <paramref name="name"/>, if it was seen; null otherwise.</summary>
+    public static string? IdByName(string? name) =>
+        name is not null && IdsByName.TryGetValue(name.Trim(), out var id) ? id : null;
+
     /// <summary>The time zone of a parking at <paramref name="coordinates"/> (UTC when unknown).</summary>
     public static TimeZoneInfo Zone(Coordinates? coordinates) => ParkingTimeZones.For(coordinates);
 

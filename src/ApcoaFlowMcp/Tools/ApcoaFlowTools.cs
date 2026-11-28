@@ -352,7 +352,8 @@ public sealed class ApcoaFlowTools(
     });
 
     [McpServerTool(Name = "get_session_history", Title = "Get parking history", ReadOnly = true, Idempotent = true)]
-    [Description("The account's recent parking sessions, newest first: parking, plate, when it ended, what it cost.")]
+    [Description("The account's recent parking sessions, newest first: parking, plate, when it ended (the parking's local " +
+                 "time; UTC when its parking can't be found), what it cost.")]
     public Task<string> GetSessionHistoryAsync(CancellationToken ct = default)
         => ToolErrors.GuardAsync("get_session_history", logger, async () =>
     {
@@ -368,12 +369,33 @@ public sealed class ApcoaFlowTools(
         if (history.Count == 0)
             return "No past parking sessions on the account.";
 
+        // Entries carry the parking's name, not its id: the id comes from the name cache, else (once per unknown name)
+        // from that entry's detail, which has it; the zone then from the id. A failed lookup leaves the time in UTC.
+        var idByName = new Dictionary<string, string?>();
+        foreach (var h in history.Where(h => !string.IsNullOrWhiteSpace(h.SpaceName)).DistinctBy(h => h.SpaceName))
+        {
+            var id = ParkingTime.IdByName(h.SpaceName);
+            if (id is null)
+            {
+                try { id = (await api.GetSessionsHistoryDetailsAsync(h.Id, ct))?.SpaceId; }
+                catch (Exception ex) when (ex is not OperationCanceledException) // a bonus: never a reason to fail the history
+                {
+                    logger.LogInformation("get_session_history: no parking id for '{Name}' ({Error}); its times stay in UTC", h.SpaceName, ex.Message);
+                }
+            }
+            if (id is not null) await ParkingTime.GetZoneAsync(api, id, ct);
+            idByName[h.SpaceName!] = id;
+        }
+
         var sb = new StringBuilder();
         foreach (var h in history)
         {
-            var ended = h.EndDate is { } end ? $"ended {Text.LocalTime(end, time)}" : "end time unknown";
+            var parkingId = h.SpaceName is not null && idByName.TryGetValue(h.SpaceName, out var known) ? known : null;
+            var ended = h.EndDate is { } end
+                ? $"ended {(parkingId is null ? Text.LocalTime(end, time) : ParkingTime.At(end, time, parkingId))}"
+                : "end time unknown";
             var state = h.State is null or "billed" ? "" : $", {h.State}";
-            sb.AppendLine($"{h.SpaceName} - {h.LicensePlate}, {ended}, {Pln(h.TotalPrice)}{state}");
+            sb.AppendLine($"{h.SpaceName} - {h.LicensePlate}, {ended}, {Price(h.TotalPrice)}{state}");
         }
         return sb.ToString().TrimEnd();
     });
@@ -583,5 +605,5 @@ public sealed class ApcoaFlowTools(
         return string.Join(", ", parts);
     }
 
-    private static string Pln(string? apiPrice) => Money.TryParse(apiPrice, out var money) ? money.ToString() : apiPrice ?? "?";
+    private static string Price(string? apiPrice) => Money.TryParse(apiPrice, out var money) ? money.ToString() : apiPrice ?? "?";
 }

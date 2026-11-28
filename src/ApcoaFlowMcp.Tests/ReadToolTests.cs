@@ -399,6 +399,32 @@ public class ReadToolTests
     }
 
     [Test]
+    public async Task History_shows_the_parkings_local_time_found_by_name()
+    {
+        // History entries carry only the parking's name: its id comes from the entry's detail once, then from the name
+        // cache; the zone from the id (a Polish parking: UTC+1 in November).
+        var api = FakeApi.Create();
+        api.GetSessionsHistoryAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            new SessionsHistoryItem { Id = "h1", SpaceName = "Biedronka Ząbki", LicensePlate = "ABC12345",
+                EndDate = new DateTimeOffset(2026, 11, 26, 14, 4, 0, TimeSpan.Zero), TotalPrice = "PLN 0.00", State = "billed" },
+            new SessionsHistoryItem { Id = "h2", SpaceName = "Biedronka Ząbki", LicensePlate = "ABC12345",
+                EndDate = new DateTimeOffset(2026, 11, 25, 9, 0, 0, TimeSpan.Zero), TotalPrice = "PLN 2.00", State = "billed" },
+        ]);
+        api.GetSessionsHistoryDetailsAsync("h1", Arg.Any<CancellationToken>())
+            .Returns(new SessionsHistoryDetails { Id = "h1", SpaceName = "Biedronka Ząbki", SpaceId = "zabki" });
+
+        var first = await FakeApi.Tools(api).GetSessionHistoryAsync();
+        api.ClearReceivedCalls();
+        var second = await FakeApi.Tools(api).GetSessionHistoryAsync();
+
+        await Assert.That(first).IsEqualTo("Biedronka Ząbki - ABC12345, ended 2026-11-26 15:04, 0.00 PLN\n" +
+                                            "Biedronka Ząbki - ABC12345, ended 2026-11-25 10:00, 2.00 PLN");
+        await Assert.That(second).IsEqualTo(first);
+        await api.DidNotReceive().GetSessionsHistoryDetailsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task GetParkingDetails_gives_location_sessions_pricing_and_amenities()
     {
         var api = FakeApi.Create();

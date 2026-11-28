@@ -1,9 +1,14 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApcoaFlowApiClient.Http;
 
 namespace ApcoaFlowApiClient.Models;
 
-/// <summary><c>GET /api/v1/sessionsHistory?page=1&amp;size=8</c> item (newest first).</summary>
+/// <summary>
+/// <c>GET /api/v1/sessionsHistory?page=1&amp;size=8</c> item (newest first). It names the parking but carries <b>no
+/// parking id</b> (2026-11-28; the detail <c>sessionsHistory/{id}</c> does) — the live test
+/// <c>History_list_still_has_no_parking_id</c> fails once it does, so the server can switch from its name cache.
+/// </summary>
 public sealed class SessionsHistoryItem
 {
     public string Id { get; set; } = string.Empty;
@@ -24,6 +29,9 @@ public sealed class SessionsHistoryItem
     public string? State { get; set; }
 
     public string? SubType { get; set; }
+
+    /// <summary>Fields not modelled above (kept so the live test can spot a parking id appearing).</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 /// <summary>

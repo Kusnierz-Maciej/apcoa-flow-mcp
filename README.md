@@ -17,7 +17,7 @@ A **parking** is the place; a **session** is parking there.
 | `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (the prices as the app shows them, what a stay starting now costs hour by hour, and the operator's rules), amenities (EV charging, season tickets, pre-booking). |
 | `get_price` | The price of a stay starting now for one of your vehicles (free time included), and how long it can be free. Give a length or an end time (`until`: "18:00"); the start and extend tools take `until` too. |
 | `get_active_sessions` | Running sessions with time left, in the parking's local time. |
-| `get_session_history` | Recent sessions with cost (times in UTC: history entries don't say where the parking is). |
+| `get_session_history` | Recent sessions with cost, in the parking's local time. |
 | `start_session` | Start a session. **May cost money**: free starts at once; paid returns the price first (a stay always runs to the longest one at the same price, and says so) and starts on a second call with the exact `confirmedCost` (in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP). No cost limit: the user confirms every paid stay. Paid only with the account's default saved card. |
 | `start_free_session` | Start only if free for the vehicle right now (any free time included); never charges. Defaults to the whole free time. |
 | `start_session_here` / `start_free_session_here` | The same at the parking you're at (nearest by outline or pin); lists the candidates when GPS can't tell two apart. |
@@ -60,7 +60,6 @@ and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA F
 - **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
 - **Same price, longer stay** looks at most 23 h ahead (the parking's hourly prices end there); longer stays are
   still quoted exactly.
-- **History** times are in UTC (history entries carry only the parking's name).
 - Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,
   permits/passes/season tickets, receipts or invoices.
 

@@ -8,7 +8,9 @@ namespace ApcoaFlowMcp.Apcoa;
 /// <summary>
 /// The API client every tool gets (<see cref="CachingApcoaFlowApiRegistration.AddCachingApcoaFlowApiClient"/>): passes
 /// each call through and remembers what doesn't change from what passes by — today each parking's time zone
-/// (<see cref="ParkingTime"/>) from every details call, search result and map pin. The place to add more caching.
+/// (<see cref="ParkingTime"/>) from every details call, search result and map pin, and each parking's name → id
+/// (also from running sessions and history details) for the history, whose entries carry only names. The place to
+/// add more caching.
 /// Registering the plain client in the server is a compile error (BannedSymbols.txt).
 /// </summary>
 public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
@@ -17,6 +19,7 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
     {
         var details = await inner.GetSpaceAsync(spaceId, priceOptions, ct);
         ParkingTime.Remember(details.Id ?? spaceId, details.Coordinates);
+        ParkingTime.RememberName(details.Name, details.Id ?? spaceId);
         return details;
     }
 
@@ -24,7 +27,10 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
     {
         var response = await inner.SearchAsync(query, ct);
         foreach (var space in response.Spaces)
+        {
             ParkingTime.Remember(space.Id, space.Coordinates);
+            ParkingTime.RememberName(space.Name, space.Id);
+        }
         return response;
     }
 
@@ -32,7 +38,10 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
     {
         var pins = await inner.GetSpacesByBoundingBoxAsync(query, ct);
         foreach (var pin in pins)
+        {
             ParkingTime.Remember(pin.Id, pin.Coordinates);
+            ParkingTime.RememberName(pin.Name, pin.Id);
+        }
         return pins;
     }
 
@@ -45,7 +54,13 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
         inner.GetLengthOfStayPresetsAsync(spaceId, licensePlateId, startDate, ct);
     public Task<PriceQuote> GetUpdatedPriceAsync(string sessionId, int duration, CancellationToken ct = default) => inner.GetUpdatedPriceAsync(sessionId, duration, ct);
     public Task<List<System.Text.Json.JsonElement>> GetBenefitsAsync(CancellationToken ct = default) => inner.GetBenefitsAsync(ct);
-    public Task<List<Session>> GetSessionsAsync(CancellationToken ct = default) => inner.GetSessionsAsync(ct);
+    public async Task<List<Session>> GetSessionsAsync(CancellationToken ct = default)
+    {
+        var sessions = await inner.GetSessionsAsync(ct);
+        foreach (var s in sessions)
+            ParkingTime.RememberName(s.Space?.Name, s.Space?.Id);
+        return sessions;
+    }
     public Task<StartParkingResponse> StartParkingAsync(StartParkingRequest request, string idempotencyKey, CancellationToken ct = default) =>
         inner.StartParkingAsync(request, idempotencyKey, ct);
     public Task<PendingStartStatus> GetPendingStartAsync(string pendingId, CancellationToken ct = default) => inner.GetPendingStartAsync(pendingId, ct);
@@ -53,7 +68,12 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
         inner.UpdateParkingDurationAsync(request, ct);
     public Task StopParkingAsync(string sessionId, CancellationToken ct = default) => inner.StopParkingAsync(sessionId, ct);
     public Task<List<SessionsHistoryItem>> GetSessionsHistoryAsync(int page = 1, int size = 8, CancellationToken ct = default) => inner.GetSessionsHistoryAsync(page, size, ct);
-    public Task<SessionsHistoryDetails> GetSessionsHistoryDetailsAsync(string sessionId, CancellationToken ct = default) => inner.GetSessionsHistoryDetailsAsync(sessionId, ct);
+    public async Task<SessionsHistoryDetails> GetSessionsHistoryDetailsAsync(string sessionId, CancellationToken ct = default)
+    {
+        var details = await inner.GetSessionsHistoryDetailsAsync(sessionId, ct);
+        ParkingTime.RememberName(details.SpaceName, details.SpaceId);
+        return details;
+    }
 }
 
 /// <summary>Registers the API client wrapped in <see cref="CachingApcoaFlowApi"/> — the only way the server registers it.</summary>
