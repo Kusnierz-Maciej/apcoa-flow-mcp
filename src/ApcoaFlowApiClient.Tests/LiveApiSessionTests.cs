@@ -1,7 +1,4 @@
-using ApcoaFlowApiClient.Models.Promotion;
 using ApcoaFlowApiClient.Models.Session;
-using ApcoaFlowApiClient.Models.Tariff;
-using ApcoaFlowApiClient.ParkingData;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Refit;
@@ -18,17 +15,25 @@ namespace ApcoaFlowApiClient.Tests;
 /// extend. It self-cleans by ending the session it starts. Gated under "LiveApi" so it does not run in
 /// the normal suite — invoke explicitly.
 /// </summary>
+/// <summary>
+/// Live chained session lifecycle: get a free test parking → start → list(active) → extend → end →
+/// verify-gone; and a duplicate start at the same parking.
+///
+/// SAFETY: the tests never commit a session that would cost money. They start only on a
+/// <see cref="FreeTestParkings"/> parking that <see cref="FreeTestParkings.GetAsync"/> has just checked
+/// (details, lot, the saved free-time promotion, promotion/validate, and a 0.00 quote for the whole time
+/// needed), re-quote as a hard money-guard before every start and extend, and end the session they start.
+/// The free time comes from the parking's promotion (a free base tariff is rare: 616319 charges since
+/// 2026-11-29). Promotions under 2 h serve a single start/stop, 2 h and more start/extend/stop.
+/// Gated under "LiveApi" so it does not run in the normal suite — invoke explicitly.
+/// </summary>
 [Category("LiveApi")]
 [NotInParallel(LiveApi.Serial)]
 public class LiveApiSessionTests
 {
-    // Search origin — Tarnowskie Góry; parking 616319 is a base-tariff, genuinely-free (0.00 PLN),
-    // 24/7 street parking. SAFETY: promo-based "free" parkings (e.g. FREE90PL1 in Rzeszów) quote as
-    // free but the real start still CHARGES (observed 3.00 PLN), so the tests here deliberately search
-    // this area and only accept base-tariff free parkings — never a promo — to stay truly free.
-    private const double SearchLat = 50.4453;
-    private const double SearchLon = 18.8617;
-    private const double SearchRadiusKm = 20.0;
+    /// <summary>Length of each start, and of the one extension (lifecycle: start + extension = 2 h).</summary>
+    private static readonly TimeSpan StartFor = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan ExtendBy = TimeSpan.FromMinutes(60);
 
     private static ServiceProvider BuildProvider()
     {
@@ -44,8 +49,6 @@ public class LiveApiSessionTests
         var services = new ServiceCollection();
         services.AddSingleton<IApcoaFlowCredentialProvider>(new StaticProvider(options));
         services.AddApcoaFlowApiClient();
-        services.AddApcoaParkingDataSource(configure: o =>
-            o.StorePath = Path.Combine(Path.GetTempPath(), "apcoa-lifecycle-store"));
         return services.BuildServiceProvider();
     }
 
@@ -79,180 +82,36 @@ public class LiveApiSessionTests
     [After(Test)]
     public Task EndAnyActiveSession() => LiveApi.EndActiveSessionsAsync("cleanup");
 
-    /// <summary>A parking that can host a fully-free start + extension, with the IDs needed to do so.</summary>
-    private sealed record FreeCandidate(
-        int ParkingId, int LotId, int TariffId, TimeSpan Start, TimeSpan Extend, Offer? Promo);
-
-    // ─────────────────────────────────────────────────────────────────────────────────────────────
-    // DEBUG-ONLY diagnostic probes (compiled out). Flip the #if to `true` to re-enable them when you
-    // need to inspect live API behaviour by hand — they only read, never start/stop/charge anything.
-    //
-    //   DumpRecentSessions_ReadOnly       — lists recent ACTIVE/COMPLETED/IN_REVIEW sessions with full
-    //                                        cost + transaction-status detail (use it to confirm whether
-    //                                        a start actually charged money or failed).
-    //   InvestigatePaidPromoParking_ReadOnly — dumps lots/tariff/offers + validate-promotion + tariff
-    //                                        breakdowns (with vs. without promo) for a parking. It was
-    //                                        used to prove that Lidl Rzeszów (6024) quotes its FREE90PL1
-    //                                        promo as 0.00 via tariffBreakDownV2, yet promotion/validate
-    //                                        returns 422 INVALID_PROMOTION_CODE/5007 and the real start
-    //                                        charges 3.00 PLN — i.e. the breakdown lies about promos.
-    //                                        Change the `ParkingId` constant to probe a different parking.
-    // ─────────────────────────────────────────────────────────────────────────────────────────────
-#if false
-    /// <summary>
-    /// READ-ONLY diagnostic: dumps recent COMPLETED and ACTIVE sessions with full cost/status detail so
-    /// we can see whether recent starts actually charged money or failed. Starts/stops nothing.
-    /// </summary>
-    [Test]
-    public async Task DumpRecentSessions_ReadOnly()
-    {
-        using var sp = BuildProvider();
-        var api = sp.GetRequiredService<IApcoaFlowApi>();
-
-        foreach (var status in new[] { "ACTIVE", "COMPLETED", "IN_REVIEW" })
-        {
-            var list = await api.GetParkingSessionsAsync(
-                new ParkingSessionV2Query { Status = status, PageSize = 15 });
-            Log($"=== {status}: {list.Count} session(s) ===");
-            foreach (var s in list)
-            {
-                Log($"  id={s.Id} '{s.ParkingName}' [{s.ParkingId}] plate={s.LicensePlate} " +
-                    $"status={s.ParkingSessionStatus} amount={s.Amount:0.00} {s.CurrencyCode} " +
-                    $"checkin={s.CheckinTime:u} checkout={s.CheckoutTime:u} schedOut={s.ScheduledCheckoutTime:u}");
-                foreach (var d in s.ParkingSessionDetailList)
-                    Log($"      detail type={d.ParkingSessionDetailType} amount={d.Amount:0.00} " +
-                        $"tx={d.TransactionStatus} pay={d.PaymentMethodType} card={d.CardType} " +
-                        $"{d.StartTime:u}→{d.EndTime:u}");
-            }
-        }
-    }
-
-    /// <summary>
-    /// READ-ONLY investigation of the Rzeszów Lidl parking (6024) that CHARGED 3.00 PLN while its
-    /// FREE90PL1 promo quoted free. Dumps parking detail, lots, tariff, applicable offers, and tariff
-    /// breakdowns both WITH and WITHOUT the promo across several durations — to see where the quoted
-    /// "free" and the real charge diverge. Starts/stops nothing.
-    /// </summary>
-    [Test]
-    public async Task InvestigatePaidPromoParking_ReadOnly()
-    {
-        const int ParkingId = 6024;
-
-        using var sp = BuildProvider();
-        var api = sp.GetRequiredService<IApcoaFlowApi>();
-        var consumer = await api.GetConsumerAsync();
-        var plate = consumer.VehicleInformationResponses.First().VehicleNumber;
-
-        // Lots + tariff for the parking.
-        var lots = await api.GetParkingLotsAsync(ParkingId);
-        var lot = lots.FirstOrDefault(l => l.LotId is not null && l.PrimaryTariffId is not null);
-        if (lot?.LotId is null || lot.PrimaryTariffId is null)
-        {
-            Log($"parking {ParkingId}: no bookable lot/tariff.");
-            return;
-        }
-        var lotId = lot.LotId.Value;
-        var tariffId = lot.PrimaryTariffId.Value;
-        var cfg = lot.ParkingLotConfigurationResponse?.ParkingLotConfigurationList.FirstOrDefault();
-        Log($"parking {ParkingId}: lot={lotId} tariff={tariffId} name='{lot.NearbyParkingLot?.Name}' " +
-            $"min={cfg?.MinDuration} ext={cfg?.MinExtension} max={lot.MaxDuration}.");
-
-        // Applicable offers (promotions) for this lot.
-        var offers = await api.GetApplicableOffersV2Async(new ApplicableOffersV2Request
-        {
-            ParkingLot = lotId, UserId = consumer.Id, Company = "PL",
-        });
-        Log($"offers: {offers.Entities.Count} entit(y/ies).");
-        foreach (var o in offers.Entities)
-            Log($"  offer id={o.Id} name='{o.Name}' active={o.IsActive} autoApply={o.AutoApply} " +
-                $"concession={o.ConcessionType} value={o.ConcessionValue} freeWindow={o.FreeWindow} " +
-                $"discountType={o.OfferDiscountType} starts={o.OfferStartsAt:u} expires={o.OfferExpiresAt:u}.");
-
-        var promo = offers.Entities.FirstOrDefault(o => o.IsActiveFreeTime);
-        var now = DateTimeOffset.UtcNow;
-
-        // Dump the RAW validate-promotion response — this is the authoritative "can this coupon be used
-        // right now" check the app runs before starting; its body may reveal usage/consumption state
-        // (e.g. a used-up coupon) that the offers list does not expose.
-        if (promo is not null)
-        {
-            var validate = await api.ValidatePromotionAsync(new ValidatePromotionRequest
-            {
-                ConsumerID = consumer.Id,
-                VehicleNumber = plate,
-                PromotionName = promo.Name ?? string.Empty,
-                Company = "PL",
-                ParkingLot = lotId,
-                StartTime = now,
-                DurationValue = TimeSpan.FromMinutes(90),
-            });
-            Log($"validate-promotion '{promo.Name}': success={validate.IsSuccessStatusCode} " +
-                $"http={validate.StatusCode} message={validate.Content?.Message} " +
-                $"statusCode={validate.Content?.StatusCode} description={validate.Content?.Description} " +
-                $"errorBody={(validate.Error as Refit.ApiException)?.Content}.");
-        }
-
-        // Breakdown WITHOUT promo, then WITH promo, at the free window and a couple of other durations.
-        var windows = new[] { TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(90) };
-        foreach (var w in windows)
-        {
-            var noPromo = await QuoteAsync(api,
-                new FreeCandidate(ParkingId, lotId, tariffId, w, TimeSpan.Zero, Promo: null),
-                w, now, plate, consumer.Id);
-            Log($"breakdown {w.TotalMinutes:0} min, NO promo: total={noPromo.TotalPayablePln:0.00} {noPromo.CurrencyCode} " +
-                $"(cents={noPromo.TotalPayableAmountInCents}, noDiscCents={noPromo.TotalPayableAmountInCentsWithoutDiscount}, " +
-                $"discApplicable={noPromo.DiscountApplicable}, discAmt={noPromo.TotalDiscountAmount}, " +
-                $"freeApplied={noPromo.FreeDurationApplied}, freeDur={noPromo.FreeDuration}).");
-
-            if (promo is not null)
-            {
-                var withPromo = await QuoteAsync(api,
-                    new FreeCandidate(ParkingId, lotId, tariffId, w, TimeSpan.Zero, promo),
-                    w, now, plate, consumer.Id);
-                Log($"breakdown {w.TotalMinutes:0} min, WITH promo '{promo.Name}': total={withPromo.TotalPayablePln:0.00} {withPromo.CurrencyCode} " +
-                    $"(cents={withPromo.TotalPayableAmountInCents}, noDiscCents={withPromo.TotalPayableAmountInCentsWithoutDiscount}, " +
-                    $"discApplicable={withPromo.DiscountApplicable}, discAmt={withPromo.TotalDiscountAmount}, " +
-                    $"freeApplied={withPromo.FreeDurationApplied}, freeDur={withPromo.FreeDuration}).");
-            }
-        }
-
-        Log("NOTE: compare the WITH-promo quote (0.00) to the actual COMPLETED charge of 3.00 PLN seen " +
-            "in history for session 84240817 — the promo discount is not honoured at real start.");
-    }
-#endif
-
     [Test]
     public async Task FreeSession_Discover_Start_List_Extend_End_Lifecycle()
     {
         using var sp = BuildProvider();
         var api = sp.GetRequiredService<IApcoaFlowApi>();
-        var data = sp.GetRequiredService<IApcoaParkingDataSource>();
 
         var consumer = await api.GetConsumerAsync();
         var vehicle = consumer.VehicleInformationResponses.First();
         var payment = consumer.ConsumerUserPaymentMethods.First(p => p.IsDefault == 1);
         Log($"account consumerId={consumer.Id}, profileId={consumer.DefaultProfileId}, plate={vehicle.VehicleNumber}, payment={payment.PaymentType} (id {payment.Id}).");
 
-        // 1. Discover a parking whose start + extension are BOTH free (money-guard built into selection).
-        Log($"searching for a fully-free parking within {SearchRadiusKm:0} km of ({SearchLat}, {SearchLon})…");
-        var candidate = await FindFreeCandidateAsync(api, data, consumer.Id, vehicle.VehicleNumber);
+        // 1. A test parking free for the start AND the extension (money-guard built into the choice).
+        var candidate = await FreeTestParkings.GetAsync(api, consumer.Id, vehicle.VehicleNumber, StartFor + ExtendBy, Log);
         await Assert.That(candidate).IsNotNull()
-            .Because("no nearby parking offered a fully-free start + extension to test against");
+            .Because("no saved test parking is free for a start + extension right now (see the warnings)");
         var c = candidate!;
-        var promoNote = c.Promo is null ? "free tariff (no promo)" : $"promo '{c.Promo.Name}' ({c.Promo.FreeMinutes} free min)";
-        Log($"CHOSEN parking {c.ParkingId} (lot {c.LotId}, tariff {c.TariffId}) — start {c.Start.TotalMinutes:0} min, extend {c.Extend.TotalMinutes:0} min, via {promoNote}.");
+        Log($"CHOSEN parking {c.ParkingId} '{c.Name}' (lot {c.LotId}, tariff {c.TariffId}) — start {StartFor.TotalMinutes:0} min, " +
+            $"extend {ExtendBy.TotalMinutes:0} min, via promo {c.Promo.PromotionName} ({c.FreeWindow.TotalMinutes:0} free min).");
 
         var checkIn = DateTimeOffset.UtcNow;
-        var checkOut = checkIn.Add(c.Start);
+        var checkOut = checkIn.Add(StartFor);
 
         // Hard money-guard: re-quote the start right before starting; refuse if not free.
-        var startQuote = await QuoteAsync(api, c, c.Start, checkIn, vehicle.VehicleNumber, consumer.Id);
-        Log($"money-guard: start quote for {c.Start.TotalMinutes:0} min = {startQuote.TotalPayablePln:0.00} PLN.");
+        var startQuote = await FreeTestParkings.QuoteAsync(api, c.LotId, c.TariffId, c.Promo, checkIn, StartFor, vehicle.VehicleNumber, consumer.Id);
+        Log($"money-guard: start quote for {StartFor.TotalMinutes:0} min = {startQuote.TotalPayablePln:0.00} {startQuote.CurrencyCode}.");
         await Assert.That(startQuote.IsFree).IsTrue()
-            .Because($"money-guard: the start must cost 0 before starting (quoted {startQuote.TotalPayablePln:0.00} PLN)");
+            .Because($"money-guard: the start must cost 0 before starting (quoted {startQuote.TotalPayablePln:0.00})");
 
         // 2. Start.
-        Log($"starting session: parking {c.ParkingId}, {c.Start.TotalMinutes:0} min, check-out {checkOut:u}…");
+        Log($"starting session: parking {c.ParkingId}, {StartFor.TotalMinutes:0} min, check-out {checkOut:u}…");
         var start = await LiveApi.StartWhenSlotFreeAsync(api, () => api.StartParkingSessionAsync(new StartParkingSessionRequest
         {
             TariffId = c.TariffId,
@@ -265,11 +124,12 @@ public class LiveApiSessionTests
             SessionCheckInTime = checkIn,
             ScheduledSessionCheckInTime = checkIn,
             ScheduledSessionCheckOutTime = checkOut,
-            PromotionName = c.Promo?.Name,
-            PromotionId = c.Promo?.Id,
-            OfferDiscountType = c.Promo is null ? null : "PROMOTION",
-            IsAutoApplyPromotion = c.Promo is not null,
+            PromotionName = c.Promo.PromotionName,
+            PromotionId = c.Promo.PromotionId,
+            OfferDiscountType = "PROMOTION",
+            IsAutoApplyPromotion = true,
         }));
+        FreeTestParkings.MarkUsedUp(c.ParkingId); // its free time is spent now — the next test takes another parking
         await Assert.That(start.IsActive).IsTrue()
             .Because("the started session should report ACTIVE status");
         var sessionId = start.SessionId;
@@ -285,10 +145,10 @@ public class LiveApiSessionTests
             await Assert.That(active.Any(s => s.Id == sessionId)).IsTrue()
                 .Because("the just-started session should appear in the active sessions list");
 
-            // 4. Extend — money-guard: quote the extension window first; only extend if still free.
-            var extendTo = checkOut.Add(c.Extend);
-            var extendQuote = await QuoteAsync(api, c, c.Start + c.Extend, checkIn, vehicle.VehicleNumber, consumer.Id);
-            Log($"money-guard: extension quote for {(c.Start + c.Extend).TotalMinutes:0} min total = {extendQuote.TotalPayablePln:0.00} PLN.");
+            // 4. Extend — money-guard: quote the whole time with the extension first; only extend if still free.
+            var extendTo = checkOut.Add(ExtendBy);
+            var extendQuote = await FreeTestParkings.QuoteAsync(api, c.LotId, c.TariffId, c.Promo, checkIn, StartFor + ExtendBy, vehicle.VehicleNumber, consumer.Id);
+            Log($"money-guard: extension quote for {(StartFor + ExtendBy).TotalMinutes:0} min total = {extendQuote.TotalPayablePln:0.00} {extendQuote.CurrencyCode}.");
             if (extendQuote.IsFree)
             {
                 try
@@ -310,7 +170,8 @@ public class LiveApiSessionTests
             }
             else
             {
-                Log("extension would cost money — skipped (money-guard).");
+                LiveApi.Warn($"test parking {c.ParkingId} '{c.Name}': the extension would cost {extendQuote.TotalPayablePln:0.00} " +
+                             $"although {(StartFor + ExtendBy).TotalMinutes:0} min quoted free a moment ago — skipped (money-guard).");
             }
         }
         finally
@@ -348,21 +209,20 @@ public class LiveApiSessionTests
     {
         using var sp = BuildProvider();
         var api = sp.GetRequiredService<IApcoaFlowApi>();
-        var data = sp.GetRequiredService<IApcoaParkingDataSource>();
 
         var consumer = await api.GetConsumerAsync();
         var vehicle = consumer.VehicleInformationResponses.First();
         var payment = consumer.ConsumerUserPaymentMethods.First(p => p.IsDefault == 1);
 
         Log($"finding a free parking to test duplicate-session behaviour…");
-        var candidate = await FindFreeCandidateAsync(api, data, consumer.Id, vehicle.VehicleNumber);
+        var candidate = await FreeTestParkings.GetAsync(api, consumer.Id, vehicle.VehicleNumber, StartFor, Log);
         await Assert.That(candidate).IsNotNull()
-            .Because("need a free parking to test duplicate starts without spending money");
+            .Because("need a free parking to test duplicate starts without spending money (see the warnings)");
         var c = candidate!;
-        Log($"using parking {c.ParkingId} (lot {c.LotId}, tariff {c.TariffId}).");
+        Log($"using parking {c.ParkingId} '{c.Name}' (lot {c.LotId}, tariff {c.TariffId}, promo {c.Promo.PromotionName}).");
 
         var checkIn = DateTimeOffset.UtcNow;
-        var checkOut = checkIn.Add(c.Start);
+        var checkOut = checkIn.Add(StartFor);
 
         // Start the first session.
         StartSessionResponse first;
@@ -380,10 +240,10 @@ public class LiveApiSessionTests
                 SessionCheckInTime = checkIn,
                 ScheduledSessionCheckInTime = checkIn,
                 ScheduledSessionCheckOutTime = checkOut,
-                PromotionName = c.Promo?.Name,
-                PromotionId = c.Promo?.Id,
-                OfferDiscountType = c.Promo is null ? null : "PROMOTION",
-                IsAutoApplyPromotion = c.Promo is not null,
+                PromotionName = c.Promo.PromotionName,
+                PromotionId = c.Promo.PromotionId,
+                OfferDiscountType = "PROMOTION",
+                IsAutoApplyPromotion = true,
             }));
         }
         catch (ApiException ex)
@@ -391,12 +251,13 @@ public class LiveApiSessionTests
             Assert.Fail($"First session start failed with HTTP {(int)ex.StatusCode}: {ex.Content}");
             return;
         }
+        FreeTestParkings.MarkUsedUp(c.ParkingId); // its free time is spent now — the next test takes another parking
         Log($"first start returned: id={first.SessionId}, status={first.ParkingSessionStatus}, txStatus={first.TransactionStatus}.");
         await Assert.That(first.IsActive).IsTrue()
             .Because($"first start should succeed (got status '{first.ParkingSessionStatus}')");
 
-        // Money-guard: the start transaction must not have charged. A promo parking can quote free yet
-        // bill on start (observed), so if anything was charged, stop immediately and fail the test.
+        // Money-guard: the start transaction must not have charged. If anything was charged anyway, stop
+        // immediately and fail the test.
         if (first.TransactionAmount is { } charged && charged > 0m)
         {
             await api.StopParkingSessionAsync(new StopParkingSessionRequest
@@ -425,11 +286,11 @@ public class LiveApiSessionTests
                 ConsumerProfileId = consumer.DefaultProfileId ?? consumer.Id,
                 SessionCheckInTime = checkIn2,
                 ScheduledSessionCheckInTime = checkIn2,
-                ScheduledSessionCheckOutTime = checkIn2.Add(c.Start),
-                PromotionName = c.Promo?.Name,
-                PromotionId = c.Promo?.Id,
-                OfferDiscountType = c.Promo is null ? null : "PROMOTION",
-                IsAutoApplyPromotion = c.Promo is not null,
+                ScheduledSessionCheckOutTime = checkIn2.Add(StartFor),
+                PromotionName = c.Promo.PromotionName,
+                PromotionId = c.Promo.PromotionId,
+                OfferDiscountType = "PROMOTION",
+                IsAutoApplyPromotion = true,
             });
             // If the API somehow allows it, log the unexpected success and let cleanup handle it.
             Log($"UNEXPECTED: second session started without error — id={second.SessionId}, status={second.ParkingSessionStatus}.");
@@ -483,100 +344,5 @@ public class LiveApiSessionTests
             SessionCheckOutTime = DateTimeOffset.UtcNow,
         });
         Log($"session {first.SessionId} ended.");
-    }
-
-    /// <summary>
-    /// Scans nearby parkings for one whose shortest start AND one extension increment both quote to
-    /// zero cost (free tariff, or an active free-time promo whose window ≥ start+extension).
-    /// </summary>
-    private static async Task<FreeCandidate?> FindFreeCandidateAsync(
-        IApcoaFlowApi api, IApcoaParkingDataSource data, int consumerId, string plate)
-    {
-        var nearby = await data.FindNearbyAsync(SearchLat, SearchLon, SearchRadiusKm);
-        Log($"{nearby.Count} parkings in range; evaluating nearest-first…");
-
-        foreach (var (parking, distanceKm) in nearby)
-        {
-            var who = $"parking {parking.Id} '{parking.DisplayName}' ({distanceKm * 1000:0} m)";
-
-            List<Models.Parking.ParkingLot> lots;
-            try { lots = await api.GetParkingLotsAsync(parking.Id); }
-            catch (Refit.ApiException ex) when (IsSkippableParkingError(ex))
-            {
-                Log($"skip {who}: parkingLots lookup rejected (HTTP {(int)ex.StatusCode}).");
-                continue;
-            }
-
-            var lot = lots.FirstOrDefault(l => l.LotId is not null && l.PrimaryTariffId is not null);
-            if (lot?.LotId is null || lot.PrimaryTariffId is null)
-            {
-                Log($"skip {who}: no bookable lot/tariff.");
-                continue;
-            }
-
-            var lotId = lot.LotId.Value;
-            var tariffId = lot.PrimaryTariffId.Value;
-            var cfg = lot.ParkingLotConfigurationResponse?.ParkingLotConfigurationList.FirstOrDefault();
-            var start = cfg?.MinDuration is { } md && md > TimeSpan.Zero ? md : TimeSpan.FromMinutes(5);
-            var extend = cfg?.MinExtension is { } me && me > TimeSpan.Zero ? me : TimeSpan.FromMinutes(60);
-
-            // IMPORTANT: do NOT use promotions here. A free-time promo makes tariffBreakDownV2 quote
-            // 0.00, but the real start still CHARGES for these parkings (observed: FREE90PL1 billed
-            // 3.00 PLN while quoting free). Only a BASE tariff that is itself free (like 616319) starts
-            // at 0.00 reliably — so the money-guard must pass with no promo applied.
-            var c = new FreeCandidate(parking.Id, lotId, tariffId, start, extend, Promo: null);
-            const string via = "base tariff";
-
-            // Confirm BOTH windows quote to zero cost before accepting this candidate. A parking whose
-            // breakdown rejects our request (400) is simply skipped rather than aborting the search.
-            try
-            {
-                var now = DateTimeOffset.UtcNow;
-                var startQuote = await QuoteAsync(api, c, start, now, plate, consumerId);
-                if (!startQuote.IsFree)
-                {
-                    Log($"skip {who}: start of {start.TotalMinutes:0} min costs {startQuote.TotalPayablePln:0.00} PLN ({via}).");
-                    continue;
-                }
-
-                var extQuote = await QuoteAsync(api, c, start + extend, now, plate, consumerId);
-                if (!extQuote.IsFree)
-                {
-                    Log($"skip {who}: start free but +{extend.TotalMinutes:0} min extension costs {extQuote.TotalPayablePln:0.00} PLN ({via}).");
-                    continue;
-                }
-            }
-            catch (Refit.ApiException ex) when (IsSkippableParkingError(ex))
-            {
-                Log($"skip {who}: breakdown quote rejected (HTTP {(int)ex.StatusCode}).");
-                continue;
-            }
-
-            Log($"accept {who}: start + extension both free via {via}.");
-            return c;
-        }
-
-        Log("no suitable fully-free parking found.");
-        return null;
-    }
-
-    private static Task<TariffBreakdown> QuoteAsync(
-        IApcoaFlowApi api, FreeCandidate c, TimeSpan window, DateTimeOffset checkIn, string plate, int consumerId) =>
-        api.GetTariffBreakdownAsync(TariffBreakdownQuery.For(
-            c.LotId, c.TariffId, checkIn, window, plate,
-            promotionId: c.Promo?.Id,
-            discountName: c.Promo?.Name,
-            offerDiscountType: c.Promo is null ? null : "PROMOTION",
-            consumerUserId: consumerId));
-
-    /// <summary>
-    /// A per-parking "skip" is only legitimate for 400/404 — that parking's config/data doesn't suit our
-    /// probe. Any other status (401/403/419 auth-or-lockout, 429 throttle, 5xx server) is an account- or
-    /// service-wide failure that must abort the whole search, not be swallowed as a skip. Rethrows those.
-    /// </summary>
-    private static bool IsSkippableParkingError(Refit.ApiException ex)
-    {
-        var code = (int)ex.StatusCode;
-        return code is 400 or 404;
     }
 }

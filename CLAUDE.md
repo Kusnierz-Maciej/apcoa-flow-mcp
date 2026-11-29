@@ -38,11 +38,13 @@ files there to analyse the issue.
   findings as **dated** lines (`FOUND (2026-11-27): …`) so it's clear when the API
   last behaved that way. Read-only: `dump-sessions` (account snapshot),
   `investigate-carrefour`, `investigate-aldi` (lots, coupon, tariff breakdowns),
-  `dump-tariff` (raw `/tariff` grid), `tools-smoke` (the read tools' exact output and
+  `dump-tariff` (raw `/tariff` grid), `investigate-parking` (any parking: `SANDBOX_PARKING_ID=<id>`; lots,
+  offers, validate, 30–240-min quotes), `free-time-candidates` (scans PL shopping centres for a free-time
+  promotion that quotes 0.00 — refreshes the live tests' `FreeTestParkings`), `tools-smoke` (the read tools' exact output and
   log lines next to the wire — use it after changing tool formatting). `login-probe` touches no data but makes one
   wrong-password login (APCOA locks after 5 per 2 minutes — run sparingly).
   `probe-silent-successes` and `start-free-aldi` write, but can't charge (free-only
-  starts, ended immediately; the former only on 616319).
+  starts, ended immediately; the former on 616319, which charges since 2026-11-29, so its start now refuses).
   `capture-carrefour-paid-start` is **BILLABLE** — real paid start+stop.
 - The dump handler is attached as the innermost handler on both the API and the
   login clients via the optional `configureClient` hook on `AddApcoaFlowApiClient`,
@@ -55,9 +57,11 @@ files there to analyse the issue.
 ### Safety — sessions are billable
 
 Keep casual probing **read-only**. Starting / extending / stopping a session is
-billable and the test account is limited. Parking **616319** (lot 41905, tariff
-108014) is the only target with unlimited free start/stop — use it for any write
-test. The seeded `dump-sessions` scenario is strictly read-only.
+billable and the test account is limited. Write only on a parking from `FreeTestParkings`
+(`src/ApcoaFlowApiClient.Tests/FreeTestParkings.cs`: shopping centres free through a free-time promotion)
+right after it validates and quotes 0.00 for the whole time — and only with the user's OK. (616319, the
+former free base-tariff parking, charges since 2026-11-29.) The seeded `dump-sessions` scenario is strictly
+read-only.
 
 ## Checking the MCP server — MCP Inspector CLI
 
@@ -103,8 +107,8 @@ I --method prompts/get --prompt-name park_free_at --prompt-args parking=Carrefou
 - stdio (`--method` must come **before** the server command; in Development the server reads its own
   user-secrets, id `apcoa-flow-mcp`; otherwise pass `-e ApcoaFlow__Email=… -e ApcoaFlow__Password=…`):
   `npx -y @modelcontextprotocol/inspector --cli --method tools/list -e DOTNET_ENVIRONMENT=Development dotnet run --project src/ApcoaFlowMcp -- --stdio 2>/dev/null`
-- **Safety:** same as the sandbox — read tools freely; `start_*` / `end_session` only on parking **616319**,
-  and never `start_session` / `start_expensive_session` anywhere else (billable).
+- **Safety:** same as the sandbox — read tools freely; `start_free_session*` / `end_session` only on a
+  `FreeTestParkings` parking, with the user's OK; never `start_session` / `start_expensive_session` (billable).
 - For the OAuth sign-in page and other UI, use the Inspector web UI (`npx @modelcontextprotocol/inspector`,
   transport Streamable HTTP) — see README.
 
@@ -136,4 +140,14 @@ the latest release.
   session left ACTIVE — billable — by a crashed previous run; runs once per test run, whichever class
   starts first) and `[After(HookType.Class)]` → `LiveApi.EndActiveSessionsAsync(…)`. Classes that start
   sessions also end them after every test (`[After(Test)]`).
-- Start sessions **only on parking `LiveApi.FreeParkingId` (616319)** — unlimited free start/stop.
+- Start sessions **only on a parking from `FreeTestParkings.GetAsync(…, freeFor, …)`**: a saved list of shopping
+  centres free through a free-time promotion (found 2026-11-29 with the sandbox `free-time-candidates`). It picks
+  the saved parking with the shortest free window that covers `freeFor` (longer ones stay for tests that need
+  them), checks it right then (parking details, lot, promotion, `promotion/validate`, a 0.00 quote) and moves on
+  when one isn't free now. Under 2 h free → a single start/stop; 2 h or more → start/extend/stop. Promotions have
+  per-person/per-plate limits and cooldowns, so keep many parkings with **different promotion codes** in the list.
+  Right after a session starts, the test calls `FreeTestParkings.MarkUsedUp(parkingId)`: that parking is skipped for
+  the rest of the run, so consecutive tests never reuse the same (now spent) promotion.
+- **Warnings**: when a saved parking differs (renamed, promotion gone, other free time) or none is free, the
+  tests call `LiveApi.Warn`, which shows in the run details even when the test passes (a `::warning::`
+  annotation and a line in the job summary). Update `FreeTestParkings` when they appear.

@@ -14,8 +14,8 @@ using ApcoaFlow.Sandbox.Scenarios;
 // exchange (full headers + body, request and response) plus run.log and meta.txt.
 //
 // SAFETY: starting / extending / stopping sessions is BILLABLE and the test account is limited.
-// Keep casual probing read-only. Parking 616319 (lot 41905, tariff 108014) is the only target
-// with unlimited free start/stop — use it for any write test.
+// Keep casual probing read-only. Write only on a parking from the live tests' FreeTestParkings right after
+// it quotes 0.00, with the user's OK. (616319, the former free base-tariff parking, charges since 2026-11-29.)
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 var scenarioName = args.FirstOrDefault();

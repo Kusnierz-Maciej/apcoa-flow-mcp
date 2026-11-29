@@ -1,3 +1,4 @@
+using ApcoaFlowApiClient.Models.Parking;
 using ApcoaFlowApiClient.Models.Promotion;
 using ApcoaFlowApiClient.Models.Tariff;
 
@@ -137,5 +138,33 @@ public class TariffAndPromotionLogicTests
 
         await Assert.That(cheap.TotalPayablePln <= cap).IsTrue();
         await Assert.That(pricey.TotalPayablePln <= cap).IsFalse();
+    }
+
+    [Test]
+    public async Task ParkingLot_NullMinutes_ReadAsZero_InsteadOfFailingTheResponse()
+    {
+        // Trimmed real parkingLots response (parking 180133 Galeria Kazimierz, 2026-11-29): the lot config sends
+        // minExtensionInMins / extensionIntervalInMins as null. That used to throw (ArgumentNullException in
+        // MinutesTimeSpanConverter) and failed the whole response; null now means "not set" = zero.
+        const string json = """
+        [{
+          "nearbyParkingLot": { "id": 24397, "name": "Galeria Kazimierz - parking zewnętrzny",
+                                "tariffBasicInfoSet": [{ "tariffName": "Taryfa podstawowa", "tariffId": 40133 }] },
+          "parkingLotConfigurationResponse": { "currencyCode": "PLN", "parkingLotConfigurationList": [{
+            "id": 1, "minDuration": 60, "maxDuration": null, "minExtensionInMins": null,
+            "extensionIntervalInMins": null, "allowExtension": 1 }] },
+          "freeDurationInMinutes": 0
+        }]
+        """;
+
+        var options = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var lots = System.Text.Json.JsonSerializer.Deserialize<List<ParkingLot>>(json, options)!;
+        var cfg = lots[0].PrimaryConfig!;
+
+        await Assert.That(lots[0].LotId).IsEqualTo(24397);
+        await Assert.That(cfg.MinDuration).IsEqualTo(TimeSpan.FromMinutes(60));
+        await Assert.That(cfg.MaxDuration).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(cfg.MinExtension).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(cfg.ExtensionInterval).IsEqualTo(TimeSpan.Zero);
     }
 }

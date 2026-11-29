@@ -14,17 +14,32 @@ internal static class LiveApi
 {
     public const string Serial = "LiveApi";
 
+    // Live tests start sessions only on a FreeTestParkings parking that FreeTestParkings.GetAsync has just
+    // checked to be free. (616319 Tarnowskie Góry, the former free base-tariff parking, charges since 2026-11-29.)
+
     /// <summary>
-    /// Parking with unlimited free start/stop (Tarnowskie Góry, lot 41905, tariff 108014, 0.00 PLN base
-    /// tariff). The only parking live tests may start a session on.
+    /// A warning that shows in the run details even when the test passes (TUnit hides a passing test's
+    /// output): a GitHub Actions <c>::warning::</c> annotation, a line in the job summary
+    /// (<c>$GITHUB_STEP_SUMMARY</c>, when set) and a line on stderr for local runs.
     /// </summary>
-    public const int FreeParkingId = 616319;
+    public static void Warn(string message)
+    {
+        var oneLine = message.Replace('\n', ' ');
+        Console.WriteLine($"::warning title=Live API test::{oneLine}");
+        Console.Error.WriteLine($"[live] WARNING: {oneLine}");
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+        {
+            try { File.AppendAllText(summary, $"- ⚠️ {oneLine}{Environment.NewLine}"); }
+            catch (IOException) { /* best-effort: never fail a test over its warning */ }
+        }
+    }
 
     /// <summary>
     /// Starts a session, retrying while APCOA still holds the account's one-session slot for a session that was
     /// just ended: right after a stop, a start can get 424 LIMIT_EXCEEDED for a moment although no session is
-    /// listed ACTIVE any more (observed 2026-11-27). Retries only in that case — a 424 with a session really
-    /// ACTIVE is returned to the caller.
+    /// listed ACTIVE any more (observed 2026-11-27). After a session that was EXTENDED, that lasted more than
+    /// 10 s (observed 2026-11-29), so it waits up to about 70 s (2, 4, 6, 8, then 10 s per try). Retries only in
+    /// that case — a 424 with a session really ACTIVE is returned to the caller.
     /// </summary>
     public static async Task<T> StartWhenSlotFreeAsync<T>(IApcoaFlowApi api, Func<Task<T>> start)
     {
@@ -34,13 +49,13 @@ internal static class LiveApi
             {
                 return await start();
             }
-            catch (ApiException ex) when ((int)ex.StatusCode == 424 && attempt < 6)
+            catch (ApiException ex) when ((int)ex.StatusCode == 424 && attempt < 10)
             {
                 var active = await api.GetParkingSessionsAsync(new ParkingSessionV2Query { Status = "ACTIVE", PageSize = 5 });
                 if (active.Count > 0)
                     throw;
                 Console.Error.WriteLine($"[live] start got 424 with nothing ACTIVE (slot not released yet); retry {attempt}…");
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(TimeSpan.FromSeconds(Math.Min(2 * attempt, 10)));
             }
         }
     }

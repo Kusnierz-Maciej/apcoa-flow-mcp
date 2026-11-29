@@ -32,8 +32,8 @@ contract tests green).
 Each APCOA behaviour the code depends on has a `[Category("LiveApi")]` test, run nightly against the
 latest release by *Verify APCOA Flow API contract compatibility*. Live test classes are
 `[NotInParallel(LiveApi.Serial)]`; sessions left ACTIVE are ended once when the run starts (crash
-recovery), after each class, and after every session test. Sessions are only ever started on parking
-**616319**.
+recovery), after each class, and after every session test. Sessions are only ever started on a saved free
+test parking (`FreeTestParkings`), right after its promotion validates and the whole time quotes 0.00.
 
 | Contract | Code that relies on it | Test |
 |---|---|---|
@@ -42,9 +42,9 @@ recovery), after each class, and after every session test. Sessions are only eve
 | Invalid bearer → 419 | re-login in `ApcoaFlowAuthHandler` | `InvalidBearerToken_Is419` |
 | App config, `parkingLots`, parking detail are public (419 if a bearer is sent) | `NoAuth` sentinel, parking index, lot/tariff resolution | `AppConfig_IsPublic_…`, `PublicParkingEndpoints_SucceedWithoutBearer` |
 | Offline S3 tiles decrypt with the app-config key and index near a coordinate | `find_parking`, `*_current_location` | `PublicParkingEndpoints_SucceedWithoutBearer` |
-| Free quote → start → ACTIVE list → extend → stop → COMPLETED with amount 0 | `start_*`, `get_active_sessions`, `end_session`, `get_session_history` | `FreeSession_Discover_Start_List_Extend_End_Lifecycle` |
+| Free-time promotion: validate + 0.00 quote → start → ACTIVE list → extend → stop → COMPLETED with amount 0 | `start_*`, `get_active_sessions`, `end_session`, `get_session_history` | `FreeSession_Discover_Start_List_Extend_End_Lifecycle` |
 | Second start while one is active → 424 `LIMIT_EXCEEDED` / 5012 | already-active handling in `start_*` | `DuplicateSession_AtSameParking_LogsApiResponse` |
-| Right after a stop, a new start can briefly still get 424 although nothing is listed ACTIVE (slot release lag, observed 2026-11-27) | live tests only (`LiveApi.StartWhenSlotFreeAsync` retries); the server reports it as "no active session was found, try again" | exercised by the session tests running back to back |
+| Right after a stop, a new start can briefly still get 424 although nothing is listed ACTIVE (slot release lag, observed 2026-11-27; more than 10 s after an extended session, 2026-11-29 — the retry waits up to ~70 s) | live tests only (`LiveApi.StartWhenSlotFreeAsync` retries); the server reports it as "no active session was found, try again" | exercised by the session tests running back to back |
 | Stop of an unknown or already-ended id → 422 `PARKING_SESSION_NOT_FOUND` (no silent 200) | `end_session` error message | `StopSession_UnknownId_Is422_SessionNotFound_NotA200` |
 
 **Trusted, not tested** (deliberate — a live test would need a paid start or a one-use coupon):
@@ -267,17 +267,38 @@ Before starting a session the app always:
 | Parking Lot IDs observed | `9085`, `10584`, `11089`, `41905` |
 | Country code | `PL` |
 
-### Good parking for testing (unlimited free sessions)
+### Test parkings
 
-**Parking ID: `616319`** — observed to have no session limit and free tariff (tariff ID `108014`,
-parking lot ID `41905`). Safe to use for start/stop/extend testing without consuming the daily limit.
-Name / location TBD — appeared in dump 24 Nov 1027.
+- **616319 is no longer free** (2026-11-29): its base tariff quoted 5.00 PLN for 5 min (0.00 the day
+  before); the nightly run found no free parking near Tarnowskie Góry and failed. It may have free periods.
+- **Shopping centres with a free-time promotion** replace it (2026-11-29, sandbox `free-time-candidates`):
+  130 of 168 PL "Centrum Handlowe" / "CH" / "Galeria" / "Park Handlowy" parkings quoted 0.00 for 60 min via
+  their promotion (base 1.00–5.00 PLN). Free windows: 60 min (51), 90 min (23), 120 min (41), 180 min (15).
+  Usage is `per_person` or `per_license_plate`, mostly limit 1; the code suffix looks like the reuse period
+  (`4H`, `6H`, `12H`, `1D`, `2XDAY`; `SASU` = weekends). The user's private account started 10320 Dobczyce
+  (FREE180min) three times for 1 h. The live tests keep a selection with distinct promotion codes in
+  `src/ApcoaFlowApiClient.Tests/FreeTestParkings.cs`.
+- **A spent promotion disappears from the car's offers** (2026-11-29): right after a test used 9414's
+  FREE120MIN (`per_license_plate/1`), `applicableOffersWithPromotion` for our plate returned **0 offers**, and
+  the 60-min quote was the 4.00 PLN base price. For an unknown plate, the same offer was still listed, validated,
+  and quoted 0.00. A `per_person` one (9743 FREE120MIN4H) is hidden for the whole account, whatever plate is
+  sent. So a missing offer means "spent" OR "gone": `FreeTestParkings` asks again with an unknown plate
+  (read-only), then checks whether the account parked there in the last day, and warns only when neither explains it.
+- **Slot release after an extended session** took more than 10 s (2026-11-29): the next start got 424
+  `LIMIT_EXCEEDED` with nothing ACTIVE through five 2-s retries; `LiveApi.StartWhenSlotFreeAsync` now waits up
+  to ~70 s.
+
+### A minutes field can be null (2026-11-29)
+
+`GET /parking/180133/parkingLots` (Galeria Kazimierz, parking zewnętrzny) sends `minExtensionInMins: null`
+and other `…InMins: null`. `MinutesTimeSpanConverter` used to throw on it (the whole response failed); it
+now reads null as zero ("not set"), unit-tested in `ParkingLot_NullMinutes_ReadAsZero_…`.
 
 ---
 
 ## Missing / TBD — Needs Live API Testing
 
-The following response shapes were NOT cleanly isolated from the WebProxyTool HAR dumps (buffer merging issue). Confirm these during live testing against parking `616319`.
+The following response shapes were NOT cleanly isolated from the WebProxyTool HAR dumps (buffer merging issue). Confirm these during live testing against a free test parking.
 
 ### Response shapes to verify
 

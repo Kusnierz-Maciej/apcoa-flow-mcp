@@ -20,6 +20,10 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// {"message":"PARKING_SESSION_NOT_FOUND","statusCode":5001}; session ids are 32-bit ints (a larger id is a 400
 /// JSON parse error). The free start on 616319 also exposed that start_free_session refused 0.00 PLN base
 /// tariffs without a promo (fixed). Pinned by LiveApiContractTests.
+///
+/// FOUND (2026-11-29): 616319 is no longer free (5.00 PLN for 5 min), so the free-only start now refuses and
+/// starts nothing; the stop probes still work. Point FreeParkingId at a FreeTestParkings parking to re-run the
+/// start part.
 /// </summary>
 public sealed class ProbeSilentSuccessesScenario : IScenario
 {

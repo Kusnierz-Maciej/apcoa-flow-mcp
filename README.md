@@ -267,8 +267,9 @@ Code works the same way, or send the legacy headers (`X-Api-Key: dev-key` +
 The Inspector's CLI mode (scripted `tools/list --strict`, tool calls, prompts) is described in `CLAUDE.md`.
 
 To see exactly what goes over the wire, use the diagnostic sandbox — see `CLAUDE.md`
-(`dotnet run --project src/ApcoaFlow.Sandbox`). Only parking **616319** may be used for write tests: it has
-unlimited free start/stop; every other start can cost money.
+(`dotnet run --project src/ApcoaFlow.Sandbox`). Write tests run only on the live tests' saved free test
+parkings (`FreeTestParkings`: shopping centres free through a free-time promotion), right after a 0.00 quote;
+every other start can cost money.
 
 Claude Code config (`.mcp.json` in the project root or `~/.claude/mcp.json`):
 
@@ -421,7 +422,11 @@ relies on has one (mapped to the code in the table in
 latest release, and an issue is opened (or updated) when they fail. They:
 
 - run **one at a time** (never in parallel) — one real account, one rate limit, a lockout if hammered;
-- start sessions only on parking **616319** (unlimited free start/stop) and end them right away;
+- start sessions only on a saved free test parking (`FreeTestParkings`: shopping centres free through a
+  free-time promotion — under 2 h for a start/stop, 2 h or more for start/extend/stop), checked and quoted
+  0.00 right before the start, and end them right away; a parking used once is not used again in the same run;
+- report a saved parking that is no longer free, or has other free time than saved, as a **warning** in the
+  run details (annotation + job summary), without failing — the test moves on to the next one;
 - end any session left ACTIVE once when the run starts (so a crashed or cancelled run is cleaned up by the
   next one), after each test class, and after every session test;
 - make one wrong-password login per run (APCOA locks an account after 5 failed logins in 2 minutes).

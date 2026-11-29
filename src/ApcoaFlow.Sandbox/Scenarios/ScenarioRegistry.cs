@@ -8,6 +8,8 @@ public static class ScenarioRegistry
         new DumpSessionsScenario(),
         new InvestigateCarrefourScenario(),
         new InvestigateAldiScenario(),
+        new InvestigateParkingScenario(),
+        new FreeTimeCandidatesScenario(),
         new StartFreeAldiScenario(),
         new CaptureCarrefourPaidStartScenario(),
         new DumpTariffScenario(),

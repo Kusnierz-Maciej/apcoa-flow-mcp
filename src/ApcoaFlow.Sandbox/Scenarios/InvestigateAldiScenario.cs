@@ -58,8 +58,9 @@ public sealed class InvestigateAldiScenario : IScenario
         run.Log("investigation complete — read the NNNN_*.http files for full request/response bodies.");
     }
 
-    private static async Task InvestigateParkingAsync(
-        IApcoaFlowApi api, int parkingId, string name, string plate, int consumerId, DumpRun run, CancellationToken ct)
+    internal static async Task InvestigateParkingAsync(
+        IApcoaFlowApi api, int parkingId, string name, string plate, int consumerId, DumpRun run, CancellationToken ct,
+        int[]? minutesToQuote = null)
     {
         run.Log($"───── parking {parkingId} '{name}' ─────");
 
@@ -125,7 +126,7 @@ public sealed class InvestigateAldiScenario : IScenario
         var primaryOffer = offers.FirstOrDefault(o => o.IsActiveFreeTime)
                            ?? offers.FirstOrDefault();
 
-        foreach (var minutes in new[] { 30, 60, 90, 120 })
+        foreach (var minutes in minutesToQuote ?? [30, 60, 90, 120])
         {
             var window = TimeSpan.FromMinutes(minutes);
 
