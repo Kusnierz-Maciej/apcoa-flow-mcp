@@ -176,8 +176,9 @@ decisions and milestones, contract tests before the release, and newest-first ha
 
 ## Free test parkings
 
-Write tests need a dated 0.00 quote right before the start ("Test parkings" in API-NOTES). When the usual ones fail
-(Ostrów Wlkp. III is paid Saturday 06–15; each Biedronka's free time is once per 4 h per parking), run
-`dotnet run --project src/ApcoaFlow.Sandbox -- free-candidates`. It quotes about 20–30 search hits for free-time
-queries and lists the ones that are free now, and for how long. Check a candidate in daytime too: municipal and
-church parkings are often free only at night.
+Write tests start only on a saved `FreeTestParkings` parking with a dated 0.00 quote ("Test parkings" in API-NOTES).
+When a live run warns that a saved one changed or none was free, run
+`dotnet run --project src/ApcoaFlow.Sandbox -- free-time-candidates`. It scans the Polish parkings by name (shops,
+shopping centres, churches, cemeteries; `SANDBOX_NAME_REGEX`), quotes the ones a session can be started on, and
+checks the free ones at next week's Monday 03:25 (the nightly run), Wednesday 14:00 and Saturday 10:00. Save only
+lines without `NOT EVERY DAY` / `POST-PAY`; `investigate-parking` (`SANDBOX_PARKING_ID`) shows one candidate in full.

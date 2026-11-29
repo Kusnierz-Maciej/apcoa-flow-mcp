@@ -6,11 +6,11 @@ using Refit;
 namespace ApcoaFlowApiClient.Tests.Live;
 
 /// <summary>
-/// The session contract, in ONE free cycle per run (a Biedronka's free time is once per 4 h per parking, so each start
+/// The session contract, in ONE free cycle per run (a shop's free time is once per 4 h per parking, so each start
 /// counts): start → listed as running → a second start for the plate is refused → free extend → stop (204) → a second
-/// stop is 204 too → extending a stopped session is refused → history has it, PLN 0.00. Starts only where a dated
-/// quote for the vehicle says PLN 0.00 right before the start: Ostrów Wlkp. III, else the first Biedronka that's free
-/// now; skipped (not failed) when there's none.
+/// stop is 204 too → extending a stopped session is refused → history has it, 0.00. Starts only on a
+/// <see cref="FreeTestParkings"/> parking whose dated quote for the vehicle is 0.00 for the whole cycle right before the
+/// start; none free fails the test (with a warning): update the saved list.
 /// </summary>
 [Category("LiveApi")]
 [NotInParallel(LiveApi.Serial)]
@@ -32,20 +32,20 @@ public class SessionContractTests
     {
         var api = LiveApi.Api;
         var vehicle = LiveApi.FirstRegisteredCar(await api.GetVehiclesAsync());
-        var spaceId = await LiveApi.FindFreeParkingAsync(api, vehicle, 2 * Minutes); // covers the extend too
-        if (spaceId is null)
-            Skip.Test("No free parking right now (Ostrów is paid on Saturday 06–15 and no Biedronka quotes 0.00).");
+        var parking = await FreeTestParkings.GetAsync(api, vehicle, 2 * Minutes); // covers the extend too
+        var spaceId = parking.Id;
 
         var card = (await api.GetPaymentMethodsAsync(spaceId)).Single(m => m.IsDefault);
         var start = DateTimeOffset.UtcNow;
         var request = new StartParkingRequest
         {
-            SpaceId = spaceId!, LicensePlateId = vehicle.Id, PaymentMethodId = card.Id,
+            SpaceId = spaceId, LicensePlateId = vehicle.Id, PaymentMethodId = card.Id,
             StartDate = start, EndDate = start.AddMinutes(Minutes),
         };
 
         // Start: running at once, nothing pending.
         var started = await api.StartParkingAsync(request, Guid.NewGuid().ToString());
+        FreeTestParkings.MarkUsedUp(spaceId); // its free time is spent now: later tests in this run skip it
         await Assert.That(started.Id).IsNotNull();
         await Assert.That(started.NeedsPaymentAction).IsFalse().Because("a free start with a saved card needs no payment step");
 
@@ -88,7 +88,7 @@ public class SessionContractTests
         await Assert.That(lateExtend.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That(ApcoaFlowApiError.TryRead((ApiException)lateExtend.Error!)?.Code).IsEqualTo(ApcoaFlowApiError.Codes.ParkingSessionInvalidArgument);
 
-        // History: the session, billed at PLN 0.00 (may take a moment to settle).
+        // History: the session, billed at 0.00 (may take a moment to settle).
         SessionsHistoryDetails? details = null;
         for (var attempt = 0; attempt < 5 && details is not { IsSessionActive: false }; attempt++)
         {

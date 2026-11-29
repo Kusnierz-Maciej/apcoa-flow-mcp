@@ -96,8 +96,12 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   **`priceOptions`** (2026-11-28, from the app code; sandbox `parking-pricing`): whole hours, repeated
   (`?priceOptions=1&priceOptions=2…`), replace the rows with one "Up to N hours" row per hour asked — the dated price
   curve, e.g. Przy Ratuszu at night +0.40/h until 08:00 then +1.30/h; Ostrów on Saturday 00:08 free up to 5 h, 3.00
-  at 6 h. With 24 hours the last row becomes "Max day price". Not plate-specific (a shop's free time used up for a
-  plate isn't shown), so a deduction gets one verifying quote. `true`/words, `1,2,3`, `1.5` → 400; `0` → empty
+  at 6 h. With 24 hours the last row becomes "Max day price". The rows carry no plate, but they're **the account's
+  default car's prices**, spent free time included (2026-11-29: right after a free session at Biedronka Inowrocław its
+  "Up to 1 hour" went 0.00 → 3.00 with ABC12345 the only car; once a second car, DEF56789, was added as the default,
+  the row was 0.00 again while ABC12345's quote stayed 3.00). A shop's free time is once per 4 h **per parking and
+  per car**: DEF56789 quoted 0.00 at the three Biedronkas ABC12345 had used; another Biedronka stayed free for both.
+  A deduction from the rows still gets one verifying quote for the car being parked. `true`/words, `1,2,3`, `1.5` → 400; `0` → empty
   table. Rows come in the asked order, duplicates merged, hours the tariff doesn't sell (the longest) left out; the plain call = hours
   1, 2, 24, and **hour 24 ("Max day price") is the current day's maximum**, not a dated stay. Labels are display text:
   `TariffTable.Read` maps rows by position. The web app's details screen sends no `priceOptions`; its duration picker
@@ -123,6 +127,15 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
     shows as PLN 0.00 for up to 90 min and as the full price once used. Quotes right after a session can lag for a
     minute.
   - A 1-minute quote usually costs the same as 15 minutes (minimum charge). Quotes list a "Convenience fee" line.
+  - **A future `StartDate` is honoured** (2026-11-29, sandbox `investigate-parking`): a 1-hour quote starting next
+    Saturday 10:00 at Ostrów is PLN 3.00 (its rules: paid Saturday 06–15), every other day 0.00; church and cemetery
+    parkings quote 0.00 on Sunday, 3–4 PLN on weekdays at 10:00 — as their rules text says. So prices by
+    weekday can be read with dated quotes; there's no weekday tariff table (only the rules text, local language,
+    never parsed). The server doesn't need it: it starts sessions now, and a dated quote for the whole stay already
+    covers a change of day (Ostrów, Friday evening, 12 h: 5.00).
+  - **Post-pay quotes may not match the rules** (2026-11-29): Parafia Gdańsk ul. Wawelska 21 (`prepaymentMode:
+    none`) quotes 0.00 for every stay up to 4 h on every day, while its rules say "15 minut za darmo… 3 PLN za każdą
+    następną rozpoczętą godzinę". Unverified (it'd take a paid session); test parkings are pre-pay only.
   - Biedronka Opole on 2026-11-27: 1–90 min PLN 0.00, 91 min 2.00, 4 h 10.00, 24 h 90.00. Ostrów (Friday evening):
     up to 4 h PLN 0.00, 12 h 5.00 (crosses Saturday 06–15).
   - **Promo codes**: `Promocode=<code>` on the quote (and `promoCode` on start/extend). An unknown code is
@@ -204,17 +217,24 @@ it for a new version: [RECON.md](RECON.md). Candidates for future tools:
 ## Test parkings
 
 Tests focus on **free options**; no test relies on paid behaviour or a grace period. Write tests (start / extend /
-stop) only where a **dated** quote for the test car says PLN 0.00 right before the start, and end the session within
-minutes.
+stop) only on a parking from **`FreeTestParkings`** (`src/ApcoaFlowApiClient.Tests/Live/FreeTestParkings.cs`) right
+after a **dated** quote for the test car says 0.00 for the whole time, and end the session within minutes.
 
-| Space | Id | Location code | Free when |
-|---|---|---|---|
-| Targowiska Miejskie Ostrów Wlkp. III, ul. Grabowska 29a, Ostrów Wielkopolski | `c9a52a81-3c6f-4ddc-9879-21a9ad0e4cc8` | `22941` | Always, **except Saturday 06:00–15:00** (Europe/Warsaw). Pre-pay. |
-| Any parking found with the query **"Biedronka"** (shop parkings that come with free time; search with a position) | — | — | The first 1.5 h (= its usual stay), **once per 4 h per parking**: rotate. Pre-pay. Never hard-code one. |
-
-When neither is free, the sandbox scenario `free-candidates` lists parkings with a dated 0.00 quote right now and for how
-long (2026-11-28, Saturday 23:36: 13 of 20, among them Cmentarz Ostrów Wlkp. ul. Wysocka and two church parkings ≥ 24 h,
-Piaseczno ul. Powstańców Warszawy 11cd ≥ 4 h, Lidl Augustów 90 min). Check a candidate in daytime too.
+- The saved list: **pre-pay shop parkings, free every day** for their free window (Biedronka: the first 1 or 1.5 h,
+  "Darmowa sesja parkowania dostępna co 4 godziny" — once per 4 h per parking). Several towns, so back-to-back runs
+  never run out. Found with the sandbox `free-time-candidates` (2026-11-29, Sunday 17:00: of 149 PL parkings
+  matching shops, shopping centres, churches and cemeteries, 128 pre-pay Biedronkas were free now and at next week's
+  Monday 03:25, Wednesday 14:00 and Saturday 10:00; 32 saved: 3 × 60 min, 120, 180, 240 min and 26 × 90 min in
+  different towns).
+- Not saved: parkings free only **on some days or hours** (church and cemetery parkings are free on Sundays and at
+  night, paid on weekdays; Ostrów Wlkp. III is paid on Saturday 06–15) — the nightly run is at 03:25 Europe/Warsaw
+  every day — and **post-pay** parkings (charged at the end; a 0.00 quote there isn't trusted, see "Prices").
+- `FreeTestParkings.GetAsync(api, vehicle, freeFor)` tries the saved ones whose window covers `freeFor`, shortest
+  first; checks details (still there, same name, `ctaButtonType: startParking`, not `sessionsStartAutomatically`)
+  and the dated quote; skips one used earlier in the run (`MarkUsedUp`) or whose free time the test car has spent (it
+  parked there in the last day, from the history: parking name + plate; the price rows can't tell, they show the
+  default car's prices); warns about any other change and **fails when none is free** — refresh the list then.
+- Read-only tests that need a real parking take a random saved one (`FreeTestParkings.AnyAsync`): no fixed parking.
 
 ## Contracts guarded by live tests
 
@@ -239,21 +259,20 @@ Free options, read-only (`FreeOptionsContractTests`):
 | Behaviour | Test |
 |---|---|
 | Searching "Biedronka" (shop parkings with free time) returns matching parkings with location codes | `Searching_the_free_time_query_returns_matching_parkings_with_location_codes` |
-| A free-time parking's dated quote is 0.00 up to its usual stay (`defaultLengthOfStayInMinutes`) and paid one minute later | `Free_time_is_in_the_quote_exactly_up_to_the_parkings_usual_stay` (skipped when no Biedronka has free time left) |
+| A free-time parking's dated quote is 0.00 up to its usual stay (`defaultLengthOfStayInMinutes`) and paid one minute later | `Free_time_is_in_the_quote_exactly_up_to_the_parkings_usual_stay` (on a `FreeTestParkings` parking) |
 | Details of a free-time parking carry its tariff table, coordinates and `ctaButtonType: startParking` | `Details_of_a_free_time_parking_carry_its_tariff_and_say_it_can_be_started` |
 | A search with a position returns mapped parkings; without one, unmapped ones | `A_search_with_a_position_returns_mapped_parkings_without_one_unmapped` |
-| The test parking quotes 0.00 outside Saturday 06–15 | `The_test_parking_is_free_outside_Saturday_06_to_15` |
-| A location-code search returns exactly that parking | `A_location_code_search_returns_exactly_that_parking` |
+| A location-code search (the details' `tariffCode`) returns exactly that parking | `A_location_code_search_returns_exactly_that_parking` (a random saved parking) |
 | Map pins carry closed outlines | `Map_pins_carry_closed_outlines` |
-| Search `distance` is in kilometres | `Search_distance_is_in_kilometres` |
-| `spaces/{id}?priceOptions=…`: one row per distinct hour asked, in the asked order, each = the dated quote for that stay | `Price_options_rows_come_in_the_asked_order_and_equal_the_quotes` |
+| Search `distance` is in kilometres | `Search_distance_is_in_kilometres` (1 km south of a random saved parking) |
+| `spaces/{id}?priceOptions=…`: one row per distinct hour asked, in the asked order, each = the dated quote for that stay | `Price_options_rows_come_in_the_asked_order_and_equal_the_quotes` (a saved parking free for the test car, which is the default car: the rows are the default car's prices) |
 | The zoomed-out map answers every pin in a Europe-wide box: parkings in every country of `CountriesByZone` (fails if one is missing, warns about a new one), each resolving to a time zone from its coordinates (a few pins have wrong, at-sea coordinates — 3 on 2026-11-28 — and are shown in UTC) | `The_map_shows_parkings_in_every_country_and_each_has_a_time_zone` |
 | The history list has no parking id, only its name (the detail `sessionsHistory/{id}` has `spaceId`) — the server maps names to ids; when this fails, switch to the id | `History_list_still_has_no_parking_id` |
 | Prices in every country parse with their currency (`PLN`, `EUR`, `SEK`, `NOK`, `DKK`, `GBP`), rows and quotes alike | `Prices_in_every_country_parse_with_their_currency` |
 | The display labels still look as expected: "…hour…" for hours 1–2, "…day…" for hour 24 (loose: catches a wording change; nothing is computed from them) | `Price_row_labels_still_read_as_hours_and_a_day` |
 
-One free cycle per run (`SessionContractTests.Free_session_lifecycle`, on Ostrów or a Biedronka with a dated 0.00
-quote; skipped when none is free):
+One free cycle per run (`SessionContractTests.Free_session_lifecycle`, on a `FreeTestParkings` parking with a dated
+0.00 quote for 30 min; fails, with a warning, when none is free):
 
 | Behaviour | Checked |
 |---|---|
@@ -263,7 +282,7 @@ quote; skipped when none is free):
 | A free extension: `updatedPrice` gives the new `endDate`, `updateParkingDuration` moves the same session's end | ✓ |
 | Stop is 204, and the session leaves `sessions`; a second stop is 204 too | ✓ |
 | Extending a stopped session is `400 ParkingSessionInvalidArgument` | ✓ |
-| `sessionsHistory/{id}` has it, not active, PLN 0.00 | ✓ (polled up to ~10 s) |
+| `sessionsHistory/{id}` has it, not active, 0.00 | ✓ (polled up to ~10 s) |
 
 ## Trusted, not tested
 
@@ -281,4 +300,4 @@ Behaviours relied on without a live test, because testing them costs money or ca
 | (Observed, not relied on: assume no grace) A post-pay session stopped within seconds was billed PLN 0.00 | 2026-11-27: Czarny Dunajec (19 s, quoted PLN 1.00) and Katowice ul. Sobieskiego 23 (17 s, quoted PLN 5.00) |
 | `sessionsHistory/{id}` of a **running post-pay** session is `404 SessionNotFound` (end_session treats any failed history read after a stop as "cost not available yet") | 2026-11-27, Czarny Dunajec |
 | Right after a post-pay stop, `sessionsHistory/{id}` can lack a parseable `totalPrice` for a moment; it then shows the real stop time and `state: billed` | 2026-11-27, Sobieskiego 23 |
-| Biedronka free time is once per 4 h per space, and shows in the quote | 2026-11-27, Biedronka Żyrardów |
+| Biedronka free time is once per 4 h per parking and per car, and shows in the quote | 2026-11-27, Biedronka Żyrardów; per car 2026-11-29 (a second car still free where the first had used it) |

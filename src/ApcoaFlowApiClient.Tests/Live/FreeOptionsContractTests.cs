@@ -5,16 +5,14 @@ namespace ApcoaFlowApiClient.Tests.Live;
 
 /// <summary>
 /// The free options the server relies on, read-only (nothing starts): finding parkings that come with free time
-/// (searching "Biedronka"), the free time showing in the dated quote exactly up to the parking's usual stay, the
-/// reusable free test parking, location-code search, outlines on the map. No paid path is tested and none relies on a
-/// grace period.
+/// (searching "Biedronka"), the free time showing in the dated quote exactly up to the parking's usual stay,
+/// location-code search, outlines on the map. Parkings come from <see cref="FreeTestParkings"/> (no fixed one). No paid
+/// path is tested and none relies on a grace period.
 /// </summary>
 [Category("LiveApi")]
 [NotInParallel(LiveApi.Serial)]
 public class FreeOptionsContractTests
 {
-    private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-
     [Before(HookType.Class)]
     public static Task SweepAtStart() => LiveApi.SweepOnceAtStartAsync();
 
@@ -37,17 +35,16 @@ public class FreeOptionsContractTests
     {
         var api = LiveApi.Api;
         var vehicle = LiveApi.FirstRegisteredCar(await api.GetVehiclesAsync());
-        var spaceId = await LiveApi.FindFreeParkingAsync(api, vehicle, minutes: 1, includeOstrow: false);
-        if (spaceId is null)
-            Skip.Test($"No \"{LiveApi.FreeTimeQuery}\" parking has free time for this vehicle right now (once per 4 h each).");
+        var parking = await FreeTestParkings.GetAsync(api, vehicle, freeFor: 1);
+        var spaceId = parking.Id;
 
-        var details = await api.GetSpaceAsync(spaceId!);
+        var details = await api.GetSpaceAsync(spaceId);
         await Assert.That(details.DefaultLengthOfStayInMinutes).IsNotNull().Because("free-time parkings preselect their free window");
         var window = details.DefaultLengthOfStayInMinutes!.Value;
 
-        await Assert.That((await LiveApi.QuoteAsync(api, spaceId!, vehicle.Id, window)).IsZero).IsTrue()
+        await Assert.That((await LiveApi.QuoteAsync(api, spaceId, vehicle.Id, window)).IsZero).IsTrue()
             .Because($"{details.Name} is free for its usual stay ({window} min)");
-        await Assert.That((await LiveApi.QuoteAsync(api, spaceId!, vehicle.Id, window + 1)).IsZero).IsFalse()
+        await Assert.That((await LiveApi.QuoteAsync(api, spaceId, vehicle.Id, window + 1)).IsZero).IsFalse()
             .Because("one minute past the free window costs money");
     }
 
@@ -81,33 +78,24 @@ public class FreeOptionsContractTests
     }
 
     [Test]
-    public async Task The_test_parking_is_free_outside_Saturday_06_to_15()
-    {
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Warsaw);
-        var end = now.AddHours(2);
-        bool InPaidWindow(DateTimeOffset t) => t.DayOfWeek == DayOfWeek.Saturday && t.Hour is >= 6 and < 15;
-        if (InPaidWindow(now) || InPaidWindow(end) || (now.DayOfWeek == DayOfWeek.Friday && end.DayOfWeek == DayOfWeek.Saturday && end.Hour >= 6))
-            Skip.Test("Ostrów is paid on Saturday 06–15.");
-
-        var vehicle = LiveApi.FirstRegisteredCar(await LiveApi.Api.GetVehiclesAsync());
-        await Assert.That((await LiveApi.QuoteAsync(LiveApi.Api, LiveApi.Ostrow, vehicle.Id, 120)).IsZero).IsTrue();
-    }
-
-    [Test]
     public async Task A_location_code_search_returns_exactly_that_parking()
     {
-        var hits = (await LiveApi.Api.SearchAsync(new SearchQuery { Query = "22941", Latitude = 52.0, Longitude = 19.0, IsParking = true, IsCharging = false })).Spaces;
+        var parking = await FreeTestParkings.AnyAsync(LiveApi.Api);
+        await Assert.That(parking.Details.TariffCode).IsNotNull().Because("parking details carry the location code");
+        var hits = (await LiveApi.Api.SearchAsync(new SearchQuery { Query = parking.Details.TariffCode!, Latitude = 52.0, Longitude = 19.0, IsParking = true, IsCharging = false })).Spaces;
 
-        await Assert.That(hits.Select(h => h.Id)).IsEquivalentTo(new[] { LiveApi.Ostrow });
+        await Assert.That(hits.Select(h => h.Id)).IsEquivalentTo(new[] { parking.Id }).Because($"{parking.Name} has code {parking.Details.TariffCode}");
     }
 
     [Test]
     public async Task Search_distance_is_in_kilometres()
     {
-        // From 1 km south of the test parking (0.009° latitude ≈ 1.0 km).
+        // From 1 km south of a saved parking (0.009° latitude ≈ 1.0 km).
+        var parking = await FreeTestParkings.AnyAsync(LiveApi.Api);
+        var at = parking.Details.Coordinates!;
         var hit = (await LiveApi.Api.SearchAsync(new SearchQuery
         {
-            Query = "22941", Latitude = 51.651796 - 0.009, Longitude = 17.836953, IsParking = true, IsCharging = false,
+            Query = parking.Details.TariffCode!, Latitude = at.Latitude - 0.009, Longitude = at.Longitude, IsParking = true, IsCharging = false,
         })).Spaces.Single();
 
         await Assert.That(hit.Distance).IsNotNull();
@@ -132,19 +120,21 @@ public class FreeOptionsContractTests
     public async Task Price_options_rows_come_in_the_asked_order_and_equal_the_quotes()
     {
         // One row per distinct hour asked, in the asked order (2026-11-28); each = the dated quote for that stay.
-        // Pricing maps rows by position and never reads their labels.
+        // Pricing maps rows by position and never reads their labels. The rows are the default car's prices: on a
+        // parking free for the test car (FreeTestParkings), rows and its quotes agree while it is the default car.
         var api = LiveApi.Api;
         var car = LiveApi.FirstRegisteredCar(await api.GetVehiclesAsync());
+        var parking = await FreeTestParkings.GetAsync(api, car, freeFor: 1);
         int[] asked = [3, 1, 2];
-        var rows = PriceRows(await api.GetSpaceAsync(LiveApi.Ostrow, asked));
+        var rows = PriceRows(await api.GetSpaceAsync(parking.Id, asked));
 
         await Assert.That(rows.Count).IsEqualTo(asked.Length);
         for (var i = 0; i < asked.Length; i++)
-            await Assert.That(rows[i].Amount).IsEqualTo((await LiveApi.QuoteAsync(api, LiveApi.Ostrow, car.Id, asked[i] * 60)).Amount)
-                .Because($"row {i} is the stay of {asked[i]} h");
+            await Assert.That(rows[i].Amount).IsEqualTo((await LiveApi.QuoteAsync(api, parking.Id, car.Id, asked[i] * 60)).Amount)
+                .Because($"{parking.Name}: row {i} is the stay of {asked[i]} h");
 
         // Duplicates are merged: ask distinct hours.
-        await Assert.That(PriceRows(await api.GetSpaceAsync(LiveApi.Ostrow, [5, 1, 5])).Count).IsEqualTo(2);
+        await Assert.That(PriceRows(await api.GetSpaceAsync(parking.Id, [5, 1, 5])).Count).IsEqualTo(2);
     }
 
     [Test]
@@ -153,7 +143,8 @@ public class FreeOptionsContractTests
         // Loose canary, not a contract the code computes from: the tools show these labels to the user as the server
         // writes them ("Up to 1 hour", "Up to 2 hours", "Max day price", 2026-11-28). If it fails, the wording changed:
         // check that find_parkings / get_parking_details still read well.
-        var labels = (await LiveApi.Api.GetSpaceAsync(LiveApi.Ostrow, [1, 2, 24])).Prices
+        var parking = await FreeTestParkings.AnyAsync(LiveApi.Api);
+        var labels = (await LiveApi.Api.GetSpaceAsync(parking.Id, [1, 2, 24])).Prices
             .SelectMany(s => s.Prices).Where(i => Money.TryParse(i.Price, out _)).Select(i => i.Label ?? "").ToList();
 
         await Assert.That(labels.Count).IsEqualTo(3);
@@ -164,7 +155,7 @@ public class FreeOptionsContractTests
 
     /// <summary>
     /// The countries with parkings on the map today, by their time zone (one zone per country here). UPDATE THIS LIST
-    /// when APCOA Flow adds or leaves a country: a new one shows as a WARNING in the test output, a missing one fails
+    /// when APCOA Flow adds or leaves a country: a new one is a <see cref="LiveApi.Warn"/> (shown even on a passing run), a missing one fails
     /// the test (CLAUDE.md, "Live API tests"). Last checked 2026-11-28 (5,504 pins).
     /// </summary>
     private static readonly Dictionary<string, string> CountriesByZone = new()
@@ -194,7 +185,7 @@ public class FreeOptionsContractTests
         Console.WriteLine($"{pins.Count} pins: " + string.Join(", ", perZone.OrderBy(z => z.Key).Select(z => $"{z.Key}={z.Value}")) +
                           (atSea.Count > 0 ? $"; at sea, shown in UTC (wrong coordinates?): {string.Join("; ", atSea)}" : ""));
         foreach (var zone in perZone.Keys.Where(z => !CountriesByZone.ContainsKey(z)))
-            Console.WriteLine($"WARNING: parkings in a new time zone/country: {zone} ({perZone[zone]} pins) — add it to CountriesByZone.");
+            LiveApi.Warn($"Parkings in a new time zone/country: {zone} ({perZone[zone]} pins); add it to CountriesByZone.");
 
         var missing = CountriesByZone.Where(c => !perZone.ContainsKey(c.Key)).Select(c => $"{c.Value} ({c.Key})").ToList();
         await Assert.That(missing).IsEmpty()

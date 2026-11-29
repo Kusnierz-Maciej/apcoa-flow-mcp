@@ -372,12 +372,15 @@ CI against the latest release, and an issue is opened (or updated) when they fai
 
 - run **one at a time** (never in parallel) — one real account, one rate limit;
 - focus on **free options**: read-only checks of search, free time in quotes and parking details, plus one free
-  session cycle per run on a parking whose dated quote is 0.00 (the reusable test parking, else a parking found
-  with the query "Biedronka"; skipped when none is free). Nothing paid, and nothing relies on a grace period;
+  session cycle per run on a parking from a saved list of free test parkings (shop parkings free every day for
+  their free time), right after a dated quote says 0.00; the run fails when none of them is free, so the list gets
+  refreshed. Nothing paid, and nothing relies on a grace period;
 - use the account's first registered vehicle (never a hard-coded plate);
 - end any running session once when the run starts (so a crashed run is cleaned up by the next one) and after each
   test class;
 - make one wrong-password login per run;
+- show warnings even on a passing run (a GitHub annotation and a line in the job summary) when a saved test parking
+  changed or the map shows a new country;
 - check the zoomed-out map still shows parkings in every country we know (failing when one disappears, warning about
   a new one), that prices in every country parse with their currency, and that the price rows still come in the
   order asked (and read as the app shows them).

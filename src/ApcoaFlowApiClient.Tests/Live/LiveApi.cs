@@ -36,12 +36,9 @@ internal static class LiveApi
         return car!;
     }
 
-    /// <summary>The reusable free test parking: Targowiska Miejskie Ostrów Wlkp. III (free except Saturday 06–15).</summary>
-    public const string Ostrow = "c9a52a81-3c6f-4ddc-9879-21a9ad0e4cc8";
-
     /// <summary>
-    /// The example query for parkings that come with free time (a shop's free 1.5 h, once per 4 h per parking): never
-    /// hard-code one, search for them.
+    /// The example query for parkings that come with free time (a shop's free 1–1.5 h, once per 4 h per parking), for
+    /// the search contract. Sessions start only on a <see cref="FreeTestParkings"/> parking.
     /// </summary>
     public const string FreeTimeQuery = "Biedronka";
 
@@ -54,18 +51,20 @@ internal static class LiveApi
         })).Total;
 
     /// <summary>
-    /// A parking that is free for <paramref name="minutes"/> for the vehicle right now: Ostrów, else the first
-    /// <see cref="FreeTimeQuery"/> hit whose dated quote is 0.00; null when none is.
+    /// A warning that shows in the run details even when the test passes (TUnit hides a passing test's output): a
+    /// GitHub Actions <c>::warning::</c> annotation, a line in the job summary (<c>$GITHUB_STEP_SUMMARY</c>, when set)
+    /// and a line on stderr for local runs.
     /// </summary>
-    public static async Task<string?> FindFreeParkingAsync(IApcoaFlowApi api, Vehicle vehicle, int minutes, bool includeOstrow = true)
+    public static void Warn(string message)
     {
-        if (includeOstrow && (await QuoteAsync(api, Ostrow, vehicle.Id, minutes)).IsZero)
-            return Ostrow;
-        var hits = (await api.SearchAsync(new SearchQuery { Query = FreeTimeQuery, Latitude = 52.0, Longitude = 19.0, Size = 20, IsParking = true, IsCharging = false })).Spaces;
-        foreach (var hit in hits.Take(8))
-            if ((await QuoteAsync(api, hit.Id, vehicle.Id, minutes)).IsZero)
-                return hit.Id;
-        return null;
+        var oneLine = message.Replace('\r', ' ').Replace('\n', ' ');
+        Console.WriteLine($"::warning title=Live API test::{oneLine}");
+        Console.Error.WriteLine($"[live] WARNING: {oneLine}");
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+        {
+            try { File.AppendAllText(summary, $"- ⚠️ {oneLine}{Environment.NewLine}"); }
+            catch (IOException) { /* best effort: never fail a test over its warning */ }
+        }
     }
 
     private static readonly Lazy<Task> StartSweep = new(() => EndActiveSessionsAsync("start-of-run"));

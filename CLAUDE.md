@@ -43,8 +43,11 @@ path at the end — read the `.http` files there to analyse the issue.
   `account` (profile, vehicles, payment methods, sessions, history), `find-parkings` (search, bounding box, parking
   details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`),
   `countries` (one parking per country: currency, rules, payment), `free-candidates` (parkings free right now for the
-  test car, and for how long: finds a new test parking), `paid-candidates` (cheap parkings that charge now, quotes
-  only), `expired-token` (~66 min, run in the background).
+  test car, and for how long), `free-time-candidates` (scans PL parkings by name — `SANDBOX_NAME_REGEX`, default shops,
+  shopping centres, churches, cemeteries — for free time now and at next week's Monday 03:25 / Wednesday 14:00 /
+  Saturday 10:00, flags post-pay; refreshes the live tests' `FreeTestParkings`), `investigate-parking` (one parking,
+  `SANDBOX_PARKING_ID=<id>`: details, rules, price rows, payment methods, quotes now and on each weekday),
+  `paid-candidates` (cheap parkings that charge now, quotes only), `expired-token` (~66 min, run in the background).
 - **When the web app knows a flow we haven't seen**, drive it in the Chrome DevTools MCP: sign in with
   `tools/chrome/login-inject.sh` (manual sign-in there fails on the bot check; the script's header has the steps),
   turn on `guard.js` (blocks writes), capture the calls, then write a sandbox scenario that replays them through
@@ -64,9 +67,10 @@ path at the end — read the `.http` files there to analyse the issue.
 
 ### Safety — sessions can be billable
 
-Keep casual probing **read-only**. Write (start / extend / stop) only on a parking with a **dated 0.00 quote**
-for the test car (`docs/API-NOTES.md` "Test parkings": Ostrów Wlkp. III outside Sat 06–15, or a Biedronka inside its
-free window), and only with the user's OK.
+Keep casual probing **read-only**. Write (start / extend / stop) only on a parking from `FreeTestParkings`
+(`src/ApcoaFlowApiClient.Tests/Live/FreeTestParkings.cs`: pre-pay shops free every day within their free window; see
+"Test parkings" in `docs/API-NOTES.md`) right after a **dated 0.00 quote** for the test car for the whole time, and
+only with the user's OK.
 
 ## Checking the MCP server — MCP Inspector CLI
 
@@ -111,8 +115,8 @@ I --method tools/call --tool-name get_vehicles
 - stdio (`--method` must come **before** the server command; in Development the server reads its own
   user-secrets, id `apcoa-flow-mcp`; otherwise pass `-e ApcoaFlow__Email=… -e ApcoaFlow__Password=…`):
   `npx -y @modelcontextprotocol/inspector --cli --method tools/list -e DOTNET_ENVIRONMENT=Development dotnet run --project src/ApcoaFlowMcp -- --stdio 2>/dev/null`
-- **Safety:** same as the sandbox — read tools freely; session-starting tools only on a parking with a dated
-  0.00 quote, with the user's OK.
+- **Safety:** same as the sandbox — read tools freely; session-starting tools only on a `FreeTestParkings` parking
+  with a dated 0.00 quote, with the user's OK.
 - For the OAuth sign-in page and other UI, use the Inspector web UI (`npx @modelcontextprotocol/inspector`,
   transport Streamable HTTP) — see README.
 
@@ -167,12 +171,24 @@ the latest release.
   sessions also end them after every test (`[After(Test)]`).
 - Use the account's **first registered vehicle** (`LiveApi.FirstRegisteredCar`); never hard-code a plate or id, and
   don't cache account data between tests (tests must not depend on each other).
-- Start sessions **only on a parking with a dated 0.00 quote** for that vehicle, checked right before the start:
-  Ostrów Wlkp. III by default, else a `search`-found Biedronka inside its free window (once per 4 h per parking:
-  rotate). See "Test parkings" in `docs/API-NOTES.md`.
+- Start sessions **only on a parking from `FreeTestParkings.GetAsync(api, vehicle, freeFor)`**: a saved list of
+  pre-pay shop parkings free every day for their free window (found with the sandbox `free-time-candidates`). It tries
+  the saved ones whose window covers `freeFor`, shortest first (the long ones stay for the tests that need them),
+  checks each right then (details: still there, same name, a session can be started, not plate recognition; a dated
+  0.00 quote for the whole time) and moves on when one isn't free now (marking it used up, so the run doesn't ask
+  again). The caller starts right away, without its own price check. Right after a start the test calls
+  `FreeTestParkings.MarkUsedUp(id)`, so later tests in the run skip it. A shop's free time is once per 4 h per
+  parking and per car: a spent one (the test car parked there in the last day, from the account's history) is
+  skipped with a log line, not a warning. **None free fails the test**: update the list. Keep it
+  long (many parkings, several towns) so back-to-back runs never run out. Read-only tests that need a real parking
+  (location-code search, distance, price rows) take one from the list too (`AnyAsync`, random): no fixed parking.
+- **Warnings**: `LiveApi.Warn` shows in the run details even when the test passes (a `::warning::` annotation, a
+  line in the job summary, stderr locally; TUnit hides a passing test's output). Used when a saved parking was
+  renamed, is gone, can't be started any more, isn't free without a reason, or none is free — update
+  `FreeTestParkings` when they appear.
 - **Countries on the map**: `CountriesByZone` in `Live/FreeOptionsContractTests.cs` lists the countries with parkings
-  (by time zone). When the test prints `WARNING: parkings in a new time zone/country` or fails on a missing one,
-  check the map and update that list (and the date in its comment).
+  (by time zone). A new one is a warning, a missing one fails the test: check the map and update that list (and the
+  date in its comment).
 - **Live tests focus on free options** and never rely on paid behaviour or a grace period (assume none: a paid start
-  costs its quote). "Biedronka" is the example query for parkings that come with free time; search for them, never
-  hard-code one. Paid checks only by hand, with the user's OK each time.
+  costs its quote). "Biedronka" is the example query for parkings that come with free time (the search contract);
+  sessions start only on `FreeTestParkings`. Paid checks only by hand, with the user's OK each time.
