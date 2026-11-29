@@ -13,8 +13,8 @@ A **parking** is the place; a **session** is parking there.
 | Tool | Description |
 |---|---|
 | `get_vehicles` | The vehicles (license plates) on the account, with the default flagged and the user's description. |
-| `find_parkings` | Parkings by name or text (brand like "Biedronka", town like "Tromsø", street, postcode, location code) and/or near a position, through APCOA's own search; near a position nearest first, measured to the parking's outline when it has one. The first 5 results get a short summary: free time, then the prices as the APCOA Flow app shows them (`Up to 1 hour NOK 7.00 · Up to 2 hours NOK 14.00 · Max day price NOK 252.00`); with a plate, the free time is checked for that car. |
-| `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (the prices as the app shows them, what a stay starting now costs hour by hour, and the operator's rules), amenities (EV charging, season tickets, pre-booking). |
+| `find_parkings` | Parkings by name or text (brand like "Biedronka", town like "Tromsø", street, postcode, location code) and/or near a position, through APCOA's own search; near a position nearest first, measured to the parking's outline when it has one. The first 5 results get a short summary: free time, then the prices as the APCOA Flow app shows them (`Up to 1 hour NOK 7.00 · Up to 2 hours NOK 14.00 · Max day price NOK 252.00`). A shop's free time is per car, so it's shown for one car: the account's only car, else the plate you give (without one, an account with several cars gets only the prices and a note asking for a plate). |
+| `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (the prices as the app shows them and the operator's rules; the free time and what a stay starting now costs hour by hour, for the account's only car or the plate you give), amenities (EV charging, season tickets, pre-booking). |
 | `get_price` | The price of a stay starting now for one of your vehicles (free time included), and how long it can be free. Give a length or an end time (`until`: "18:00"); the start and extend tools take `until` too. |
 | `get_active_sessions` | Running sessions with time left, in the parking's local time. |
 | `get_session_history` | Recent sessions with cost, in the parking's local time. |
@@ -375,7 +375,10 @@ CI against the latest release, and an issue is opened (or updated) when they fai
   session cycle per run on a parking from a saved list of free test parkings (shop parkings free every day for
   their free time), right after a dated quote says 0.00; the run fails when none of them is free, so the list gets
   refreshed. Nothing paid, and nothing relies on a grace period;
-- use the account's first registered vehicle (never a hard-coded plate);
+- need **two cars on the test account** (a shop's free time is per car, and the prices a parking lists belong to
+  one of the account's cars — the API's default, which is set when a car is added and can't be changed in the app —
+  so only a second car shows both; a live test fails when the second car is missing). Tests use the first registered
+  vehicle (never a hard-coded plate);
 - end any running session once when the run starts (so a crashed run is cleaned up by the next one) and after each
   test class;
 - make one wrong-password login per run;

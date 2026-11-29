@@ -37,6 +37,28 @@ internal static class LiveApi
     }
 
     /// <summary>
+    /// The test account's second car: the first one that isn't the default. The account needs two cars (README, "Live
+    /// tests"): free time is per car and the price rows are the default car's prices, which only a second car can show.
+    /// Fails without one.
+    /// </summary>
+    public static Vehicle SecondCar(IReadOnlyList<Vehicle> vehicles)
+    {
+        var car = vehicles.FirstOrDefault(v => !v.IsDefault);
+        if (car is null || vehicles.Count(v => v.IsDefault) != 1)
+            Assert.Fail("The test account needs two cars, one of them the default; add a second car in the APCOA Flow app.");
+        return car!;
+    }
+
+    /// <summary>The account's default car (<c>isDefault</c>); fails when there isn't exactly one.</summary>
+    public static Vehicle DefaultCar(IReadOnlyList<Vehicle> vehicles)
+    {
+        var defaults = vehicles.Where(v => v.IsDefault).ToList();
+        if (defaults.Count != 1)
+            Assert.Fail($"The test account must have exactly one default car (has {defaults.Count}); the API sets it when a car is added (the app can't change it later).");
+        return defaults[0];
+    }
+
+    /// <summary>
     /// The example query for parkings that come with free time (a shop's free 1–1.5 h, once per 4 h per parking), for
     /// the search contract. Sessions start only on a <see cref="FreeTestParkings"/> parking.
     /// </summary>

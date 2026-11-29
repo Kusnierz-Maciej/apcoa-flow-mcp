@@ -101,7 +101,11 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   "Up to 1 hour" went 0.00 → 3.00 with ABC12345 the only car; once a second car, DEF56789, was added as the default,
   the row was 0.00 again while ABC12345's quote stayed 3.00). A shop's free time is once per 4 h **per parking and
   per car**: DEF56789 quoted 0.00 at the three Biedronkas ABC12345 had used; another Biedronka stayed free for both.
-  A deduction from the rows still gets one verifying quote for the car being parked. `true`/words, `1,2,3`, `1.5` → 400; `0` → empty
+  A deduction from the rows still gets one verifying quote for the car being parked. **Users can't choose the
+  default car** [static, app 26.12.1 web + Android]: `isDefault` is only a field of `POST vehicles/create`; `PUT
+  vehicles/{id}` takes `countryCode, licensePlate, description`, and there's no `vehicles/setDefault` (payment
+  methods and billing addresses have one). So the tools never pick the default car for the user: the free time is
+  for the account's only car or the plate given; the default car only saves quotes when it's the plate given. `true`/words, `1,2,3`, `1.5` → 400; `0` → empty
   table. Rows come in the asked order, duplicates merged, hours the tariff doesn't sell (the longest) left out; the plain call = hours
   1, 2, 24, and **hour 24 ("Max day price") is the current day's maximum**, not a dated stay. Labels are display text:
   `TariffTable.Read` maps rows by position. The web app's details screen sends no `priceOptions`; its duration picker
@@ -249,6 +253,7 @@ here.
 | Wrong password is `400 invalid_grant` | `Wrong_password_is_400_invalid_grant` |
 | No token on the API is `403 Unauthenticated` | `No_token_on_the_API_is_403_Unauthenticated` |
 | Profile has the sign-in e-mail, `approved` | `Profile_has_a_verified_email` |
+| The test account has two cars, exactly one default, and the vehicles list starts with it (live tests need the second car; `FirstRegisteredCar` = the default) | `The_test_account_has_two_cars_one_default_listed_first` |
 | Vehicles carry an id and a plate without spaces | `Vehicles_carry_an_id_and_a_plate_without_spaces` |
 | The default payment method is a saved card (`flow: saved`, no action needed) | `The_default_payment_method_is_a_saved_card` |
 | Sessions and history are lists | `Sessions_and_history_are_lists` |
@@ -283,6 +288,14 @@ One free cycle per run (`SessionContractTests.Free_session_lifecycle`, on a `Fre
 | Stop is 204, and the session leaves `sessions`; a second stop is 204 too | ✓ |
 | Extending a stopped session is `400 ParkingSessionInvalidArgument` | ✓ |
 | `sessionsHistory/{id}` has it, not active, 0.00 | ✓ (polled up to ~10 s) |
+
+Free time per car and the price rows (`SessionContractTests.Price_rows_are_the_default_cars_prices_and_free_time_is_per_car`,
+one free start on the second car, on a saved parking free for both cars):
+
+| Behaviour | Relied on by |
+|---|---|
+| After a free session on the second car its quote is paid, while the default car's quote stays 0.00 (free time is per parking **and per car**) | `find_parkings` / `get_parking_details` check another car with quotes |
+| The price rows (`priceOptions`, no plate) stay 0.00 then: they are the **default car's** prices, not the last car's | `find_parkings` / `get_parking_details` read the default car's free time off the rows without a quote |
 
 ## Trusted, not tested
 

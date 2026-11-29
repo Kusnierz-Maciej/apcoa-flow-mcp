@@ -28,6 +28,53 @@ public class SessionContractTests
     public static Task Sweep() => LiveApi.EndActiveSessionsAsync("after SessionContractTests");
 
     [Test]
+    public async Task Price_rows_are_the_default_cars_prices_and_free_time_is_per_car()
+    {
+        // find_parkings / get_parking_details read the default car's free time off the price rows without a quote
+        // (2026-11-29). Pinned here: after a free session on the SECOND car, its quote is paid, while the rows (no plate)
+        // and the default car's quote stay 0.00. One free start, on a saved parking free for both cars.
+        var api = LiveApi.Api;
+        var vehicles = await api.GetVehiclesAsync();
+        var byDefault = LiveApi.DefaultCar(vehicles);
+        var second = LiveApi.SecondCar(vehicles);
+
+        FreeTestParkings.Chosen? parking = null;
+        for (var tries = 0; tries < 8 && parking is null; tries++)
+        {
+            var candidate = await FreeTestParkings.GetAsync(api, second, freeFor: 60);
+            if ((await LiveApi.QuoteAsync(api, candidate.Id, byDefault.Id, 60)).IsZero) parking = candidate;
+            else FreeTestParkings.MarkUsedUp(candidate.Id); // spent for the default car: try another
+        }
+        if (parking is null)
+            Assert.Fail("No saved free test parking is free for both cars right now; refresh FreeTestParkings.");
+
+        var card = (await api.GetPaymentMethodsAsync(parking!.Id)).Single(m => m.IsDefault);
+        var start = DateTimeOffset.UtcNow;
+        var started = await api.StartParkingAsync(new StartParkingRequest
+        {
+            SpaceId = parking.Id, LicensePlateId = second.Id, PaymentMethodId = card.Id,
+            StartDate = start, EndDate = start.AddMinutes(15),
+        }, Guid.NewGuid().ToString());
+        FreeTestParkings.MarkUsedUp(parking.Id);
+        await api.StopParkingAsync(started.Id!);
+
+        // Quotes right after a session can lag for a minute.
+        var secondQuote = await LiveApi.QuoteAsync(api, parking.Id, second.Id, 60);
+        for (var attempt = 0; attempt < 12 && secondQuote.IsZero; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            secondQuote = await LiveApi.QuoteAsync(api, parking.Id, second.Id, 60);
+        }
+        var hourRow = (await api.GetSpaceAsync(parking.Id, [1])).Prices.SelectMany(s => s.Prices)
+            .Select(i => Money.TryParse(i.Price, out var m) ? m : (Money?)null).First(m => m is not null)!.Value;
+
+        await Assert.That(secondQuote.IsZero).IsFalse().Because($"{second.LicensePlate} used its free time at {parking.Name}");
+        await Assert.That((await LiveApi.QuoteAsync(api, parking.Id, byDefault.Id, 60)).IsZero).IsTrue()
+            .Because($"free time is per car: the default car {byDefault.LicensePlate} hasn't used it");
+        await Assert.That(hourRow.IsZero).IsTrue().Because("the price rows are the default car's prices, not the last car's");
+    }
+
+    [Test]
     public async Task Free_session_lifecycle()
     {
         var api = LiveApi.Api;

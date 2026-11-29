@@ -37,7 +37,7 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
 | `query` | Name or text: shop brand ("Biedronka" — shop parkings that come with free time), town ("Tromsø"), street, postcode or the parking's location code. Optional when a position is given. |
 | `latitude`, `longitude` | Position to search around. |
 | `radiusMeters` | Without a query: the radius around the position (default 2000). |
-| `licensePlate` | Optional, one of the account's vehicles: the free time in the first 5 summaries is then checked for it with one quote each (`free now for up to …`, `free now for at least …`, `free now (get_price says for how long)` or `paid now`). A bit slower. |
+| `licensePlate` | One of the account's vehicles: the free time in the first 5 summaries is for this car (a shop's free time is per car). Optional when the account has one car; with several and no plate, the results show only the prices, with a note asking for a plate (users can't choose a "default" car in the app, so none is picked for them). For the car whose prices the parking lists (the API's default car) the free time is read off the prices, no quote: `free up to … for ABC12345`. For another car it's checked with one quote per summary (`free now for up to … for XYZ123`, `free now for at least …`, `free now for XYZ123 (get_price says for how long)` or `paid now for XYZ123`). A plate that isn't on the account: a note, no free time. |
 
 - **With a query** (with or without a position): APCOA's own search, which also matches addresses, towns and location
   codes. With a position the nearest come first (any distance); without one the distance is left out. Hits near the
@@ -47,8 +47,9 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
   address), so a name-only query is searched around a fixed anchor (the middle of Poland). It only orders the
   results: "Tromsø", "Aalborg" or "Newcastle" find the same parkings from there as from a local position (2026-11-28).
 - **The first 5 results get a short summary** from the parking's hourly prices (one details call each): the free time
-  (for any car, or checked for the given vehicle), then the price rows exactly as the APCOA Flow app shows them
-  ("Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the current
+  for one car (the account's only car, or `licensePlate`), then the price rows exactly as the APCOA Flow app shows
+  them (they are one car's prices — the API's default car's — so a shop's free time it has used shows as paid;
+  "Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the current
   day's maximum, not the price of a 24 h stay: `get_price` gives that).
 
 Near a position (summaries left out here):
@@ -66,22 +67,25 @@ By name, in another country:
 ```
 
 ```
-[c78e0ce2-64af-4592-b01b-4372e341f687] Biedronka Jelenia Góra ul. Sobieskiego 58 - ul. Sobieskiego 58, Jelenia Góra, 58-500 Poland (code 25898) - free up to 1 h 30 min (any car) · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00
+[c78e0ce2-64af-4592-b01b-4372e341f687] Biedronka Jelenia Góra ul. Sobieskiego 58 - ul. Sobieskiego 58, Jelenia Góra, 58-500 Poland (code 25898) - free up to 1 h 30 min for ABC12345 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00
 [1303023a-d5d8-4174-b0e3-c8e406e33a9b] Chorzów ul. Moniuszki 4 - 18.96 km - ul. Moniuszki 4, Chorzów, 41-500 Poland (code 22919) - Up to 1 hour PLN 3.00 · Up to 2 hours PLN 7.00 · Max day price PLN 30.00
 ```
 
 ## `get_parking_details`
 
-Everything about one parking. Read-only, idempotent. Input: `parkingId`.
+Everything about one parking. Read-only, idempotent. Inputs: `parkingId`, `licensePlate?` (optional when the
+account has one car).
 
 - **Location**: address, coordinates, whether it has an outline on the map (distances are then measured to its edge).
 - **Sessions**: status ("Open", "AutoPay"), whether you start sessions (in this server or the app) or the parking
   recognises plates and starts and ends them by itself, the usual stay (shop parkings: their free window) and the
   longest stay.
-- **Pricing**: the price rows exactly as the APCOA Flow app shows them (labels written by the server), what a stay
-  starting now costs hour by hour for the next day (from the parking's own price curve, the same for every vehicle),
-  and the rules as the operator writes them. For your vehicle (a shop's free time may be used
-  up), use `get_price`.
+- **Pricing**: the price rows exactly as the APCOA Flow app shows them (labels written by the server), and the rules
+  as the operator writes them. For the car (the account's only car, or `licensePlate`): when the parking's prices are
+  that car's (the API's default car), what a stay starting now costs hour by hour for the next day, labelled with its
+  plate; for another car, its free time right now (one or two quotes: "For XYZ123 right now: free for up to 1 h 30
+  min" or "no free time; 1 h costs …"). Several cars and no plate: a note asking for one. For any other stay, use
+  `get_price`.
 - **Amenities**: EV charging, season tickets, pre-booking, flexi permits, municipal parking; payment providers
   (Stripe; in Norway also Vipps and Nets).
 
@@ -98,7 +102,7 @@ Pricing:
   Up to 1 hour: PLN 0.00
   Up to 2 hours: PLN 1.00
   Max day price: PLN 22.00
-  Hour by hour if you start now (any vehicle; get_price checks yours): up to 1 h: 0.00 PLN, 2 h: 1.00 PLN, 3 h–23 h: 2.00 PLN
+  Hour by hour if you start now (for ABC12345): up to 1 h: 0.00 PLN, 2 h: 1.00 PLN, 3 h–23 h: 2.00 PLN
   Rules: Parking dostępny 24h. Płatny: Poniedziałek - Piątek 8:00 - 16:00. Sobota 8:00 - 13:00. 1 PLN za pierwszą rozpoczętą godzinę. …
   Parking fees: Prices include convenience fees
 Amenities: season tickets

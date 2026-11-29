@@ -75,16 +75,17 @@ public sealed class ApcoaFlowTools(
                  "parking's location code) and/or near a position. With a position the nearest come first, measured to " +
                  "the parking's outline when it has one (\"you are inside it\" when the position is in it), else to its pin. " +
                  "Returns one line per parking: \"[parkingId] name - distance - address (code …)\"; the first 5 also get a " +
-                 "short summary: the free time, then the prices as the APCOA Flow app shows them (e.g. \"free up to 1 h 30 min " +
-                 "(any car) · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00\"; \"Max day price\" is the " +
-                 "current day's maximum, not the price of a 24 h stay: get_price prices any stay). With a licensePlate the free " +
-                 "time is checked for that vehicle (\"free now for up to …\" or \"paid now\").")]
+                 "short summary: the free time for the car, then the prices as the APCOA Flow app shows them (e.g. \"free up to 1 h " +
+                 "30 min for ABC12345 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00\"; \"Max day " +
+                 "price\" is the current day's maximum, not the price of a 24 h stay: get_price prices any stay). A shop's free " +
+                 "time is per car, so it needs the car: the account's only car, else pass licensePlate (\"paid now for " +
+                 "ABC12345\" when that car has used it).")]
     public Task<string> FindParkingsAsync(
         [Description("Name or text to search for: brand, town, street, postcode or location code. Optional when a position is given.")] string? query = null,
         [Description("Latitude of the position to search around (decimal degrees). Give it with longitude.")] double? latitude = null,
         [Description("Longitude of the position to search around (decimal degrees).")] double? longitude = null,
         [Description("Without a query: the radius in metres around the position (default 2000). With a query the nearest matches anywhere are listed.")] double? radiusMeters = null,
-        [Description("Optional: one of the account's vehicles. Then the free time in the first 5 summaries is checked for it right now (e.g. a shop's free time may be used up). A bit slower: pass it when free parking matters.")] string? licensePlate = null,
+        [Description("One of the account's vehicles (see get_vehicles): the free time in the first 5 summaries is for this car (a shop's free time is per car and may be used up). Optional when the account has one car; with several, without it no free time is shown.")] string? licensePlate = null,
         CancellationToken ct = default)
         => ToolErrors.GuardAsync("find_parkings", logger, async () =>
     {
@@ -113,17 +114,9 @@ public sealed class ApcoaFlowTools(
                 : $"No APCOA Flow parking matches \"{text}\".";
 
         var sb = new StringBuilder();
-        string? vehicleId = null;
-        if (!string.IsNullOrWhiteSpace(licensePlate))
-        {
-            vehicleId = Plates.Find(await api.GetVehiclesAsync(ct), licensePlate)?.Id;
-            if (vehicleId is null)
-            {
-                ApcoaTelemetry.Fail("plate_not_registered", "free-time check: unknown plate");
-                sb.AppendLine($"(\"{licensePlate}\" isn't one of the account's vehicles, so free time wasn't checked for it; see get_vehicles.)");
-            }
-        }
-        var freeNotes = await SummariesAsync(found.Take(FreeCheckCount), vehicleId, ct);
+        var car = await CarForPricesAsync(licensePlate, ct);
+        if (car.Note is not null) sb.AppendLine($"({car.Note})");
+        var freeNotes = await SummariesAsync(found.Take(FreeCheckCount), car, ct);
 
         foreach (var p in found)
         {
@@ -143,10 +136,12 @@ public sealed class ApcoaFlowTools(
 
     /// <summary>
     /// A short summary per parking: free time, the 1 h / 2 h prices and the day maximum, from one details call with the
-    /// hourly prices. With a vehicle the free time is verified with one quote for it ("free now for up to …" / "paid
-    /// now"); without one it's what the prices say for any car.
+    /// hourly prices. The free time needs a car (<see cref="CarForPricesAsync"/>). The price rows are the API's default
+    /// car's prices (2026-11-29: no plate, but the default car's spent free time shows), so for that car the free time
+    /// is read off them with no quote; for another car it's checked with quotes ("free now for up to … for XYZ123" /
+    /// "paid now for XYZ123"). Without a car, only the prices.
     /// </summary>
-    private async Task<Dictionary<string, string>> SummariesAsync(IEnumerable<FoundParking> parkings, string? vehicleId, CancellationToken ct)
+    private async Task<Dictionary<string, string>> SummariesAsync(IEnumerable<FoundParking> parkings, CarForPrices car, CancellationToken ct)
     {
         var notes = new Dictionary<string, string>();
         foreach (var p in parkings)
@@ -156,19 +151,19 @@ public sealed class ApcoaFlowTools(
                 var details = await pricing.DetailsWithCurveAsync(p.Id, ct);
                 var curve = TariffTable.Read(details);
                 var parts = new List<string>();
-                if (vehicleId is not null)
+                if (car is { Vehicle: { } other, PricesAreItsOwn: false })
                 {
-                    var window = await pricing.FreeWindowAsync(details, vehicleId, ct);
+                    var window = await pricing.FreeWindowAsync(details, other.Id, ct);
                     parts.Add(window switch
                     {
-                        { Minutes: 0 } => "paid now",
-                        { AtLeast: false } => $"free now for up to {Text.Duration(window.Minutes)}",
-                        { Minutes: > 1 } => $"free now for at least {Text.Duration(window.Minutes)}",
-                        _ => "free now (get_price says for how long)",
+                        { Minutes: 0 } => $"paid now for {other.LicensePlate}",
+                        { AtLeast: false } => $"free now for up to {Text.Duration(window.Minutes)} for {other.LicensePlate}",
+                        { Minutes: > 1 } => $"free now for at least {Text.Duration(window.Minutes)} for {other.LicensePlate}",
+                        _ => $"free now for {other.LicensePlate} (get_price says for how long)",
                     });
                 }
-                else if (TariffTable.FreeGuess(curve, details.DefaultLengthOfStayInMinutes) is { } free && curve.Marks.Count > 0)
-                    parts.Add($"free {(free.Exact ? "up to" : "for at least")} {Text.Duration(free.Minutes)} (any car)");
+                else if (car.Vehicle is { } own && TariffTable.FreeGuess(curve, details.DefaultLengthOfStayInMinutes) is { } free && curve.Marks.Count > 0)
+                    parts.Add($"free {(free.Exact ? "up to" : "for at least")} {Text.Duration(free.Minutes)} for {own.LicensePlate}");
 
                 // The rows the APCOA Flow app shows, as the server wrote them.
                 parts.AddRange(curve.Shown.Select(r => $"{r.Label} {r.Price}"));
@@ -183,21 +178,55 @@ public sealed class ApcoaFlowTools(
         return notes;
     }
 
+    /// <summary>
+    /// The car whose free time read-only tools show (a shop's free time is per car): the given plate's vehicle, else the
+    /// account's only car. With several cars and no plate, or a plate not on the account, no car and a
+    /// <see cref="CarForPrices.Note"/> asking for one — users can't choose the API's default car (no app call changes
+    /// it after the car is added, app 26.12.1), so it's never picked for them. <see cref="CarForPrices.PricesAreItsOwn"/>:
+    /// the car is the API's default, whose prices the price rows are, so no quote is needed. One vehicles call.
+    /// </summary>
+    private async Task<CarForPrices> CarForPricesAsync(string? licensePlate, CancellationToken ct)
+    {
+        var vehicles = await api.GetVehiclesAsync(ct);
+        var rowsCar = Plates.Default(vehicles);
+        var plates = string.Join(", ", vehicles.Select(v => v.LicensePlate));
+        Vehicle? car;
+        if (string.IsNullOrWhiteSpace(licensePlate))
+        {
+            if (vehicles.Count <= 1) car = vehicles.FirstOrDefault();
+            else return new CarForPrices(null, false,
+                $"The account has {vehicles.Count} cars ({plates}): pass licensePlate to see the free time for one of them; a shop's free time is per car.");
+        }
+        else if ((car = Plates.Find(vehicles, licensePlate)) is null)
+        {
+            ApcoaTelemetry.Fail("plate_not_registered", "free-time check: unknown plate");
+            return new CarForPrices(null, false,
+                $"\"{Plates.Normalize(licensePlate)}\" isn't one of the account's vehicles ({(plates.Length > 0 ? plates : "none")}), so free time isn't shown; see get_vehicles.");
+        }
+        return new CarForPrices(car, car is not null && car.Id == rowsCar?.Id, null);
+    }
+
+    /// <summary>The car for a read-only price summary (null: none, see <see cref="Note"/>).</summary>
+    private sealed record CarForPrices(Vehicle? Vehicle, bool PricesAreItsOwn, string? Note);
+
     [McpServerTool(Name = "get_parking_details", Title = "Get parking details", ReadOnly = true, Idempotent = true)]
     [Description("Everything about one parking: name and location code, location (address, coordinates, whether it has " +
                  "an outline on the map), status, how sessions work there (started in the app, or automatically by plate " +
                  "recognition), the longest and the usual stay, the pricing (the price rows as the APCOA Flow app shows them — " +
                  "\"Max day price\" is the current day's maximum, not a 24 h stay — the hour-by-hour price of a stay starting " +
-                 "now, and the operator's rules), and amenities (EV charging, season tickets, pre-booking, payment). For the " +
-                 "price of a specific stay for your vehicle use get_price.")]
+                 "now, and the operator's rules), and amenities (EV charging, season tickets, pre-booking, payment). The free " +
+                 "time and the hour-by-hour prices are for one car (a shop's free time is per car): the account's only car, " +
+                 "else pass licensePlate. For the price of a specific stay use get_price.")]
     public Task<string> GetParkingDetailsAsync(
         [Description("Parking id (from find_parkings)")] string parkingId,
+        [Description("One of the account's vehicles (see get_vehicles): the free time and hour-by-hour prices are for this car. Optional when the account has one car.")] string? licensePlate = null,
         CancellationToken ct = default)
         => ToolErrors.GuardAsync("get_parking_details", logger, async () =>
     {
         using var _ = logger.BeginScope("{Tool}", "get_parking_details");
         var p = await pricing.DetailsWithCurveAsync(parkingId.Trim(), ct);
         var pin = await finder.PinAsync(p.Id, p.Coordinates, ct);
+        var car = await CarForPricesAsync(licensePlate, ct);
         logger.LogInformation("get_parking_details [{Id}] {Name}", p.Id, p.Name);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ParkingId, p.Id);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ParkingName, p.Name);
@@ -230,8 +259,21 @@ public sealed class ApcoaFlowTools(
         var curve = TariffTable.Read(p);
         foreach (var row in curve.Shown)
             sb.AppendLine($"  {row.Label}: {row.Price}"); // as the APCOA Flow app shows them
-        if (curve.Marks.Count > 0)
-            sb.AppendLine($"  Hour by hour if you start now (any vehicle; get_price checks yours): {Curve(curve.Marks)}");
+        if (car.Note is not null)
+            sb.AppendLine($"  ({car.Note})");
+        if (curve.Marks.Count > 0 && car is { Vehicle: { } own, PricesAreItsOwn: true })
+            sb.AppendLine($"  Hour by hour if you start now (for {own.LicensePlate}): {Curve(curve.Marks)}");
+        if (car is { Vehicle: { } other, PricesAreItsOwn: false })
+        {
+            var window = await pricing.FreeWindowAsync(p, other.Id, ct);
+            sb.AppendLine(window switch
+            {
+                { Minutes: 0 } => $"  For {other.LicensePlate} right now: no free time; 1 h costs {(await pricing.QuoteAsync(p.Id, other.Id, 60, ct)).Total} (get_price for other stays)",
+                { AtLeast: false } => $"  For {other.LicensePlate} right now: free for up to {Text.Duration(window.Minutes)} (get_price for other stays)",
+                { Minutes: > 1 } => $"  For {other.LicensePlate} right now: free for at least {Text.Duration(window.Minutes)} (get_price for other stays)",
+                _ => $"  For {other.LicensePlate} right now: free (get_price says for how long)",
+            });
+        }
         foreach (var section in p.Prices)
         {
             if (!string.IsNullOrWhiteSpace(section.Description))
@@ -281,7 +323,7 @@ public sealed class ApcoaFlowTools(
         if (vehicle is null)
         {
             ApcoaTelemetry.Fail("plate_not_registered", "unknown plate");
-            return $"\"{licensePlate}\" isn't one of the account's vehicles. Call get_vehicles for the plates.";
+            return $"\"{Plates.Normalize(licensePlate)}\" isn't one of the account's vehicles. Call get_vehicles for the plates.";
         }
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.LicensePlate, vehicle.LicensePlate);
 

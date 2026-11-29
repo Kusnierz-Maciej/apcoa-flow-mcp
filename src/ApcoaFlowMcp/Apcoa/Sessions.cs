@@ -42,7 +42,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
     {
         var vehicle = Plates.Find(await Phase("apcoa.vehicles", () => api.GetVehiclesAsync(ct)), licensePlate);
         if (vehicle is null)
-            return Refused("plate_not_registered", $"\"{licensePlate}\" isn't one of the account's vehicles. Call get_vehicles for the plates.");
+            return Refused("plate_not_registered", $"\"{Plates.Normalize(licensePlate)}\" isn't one of the account's vehicles. Call get_vehicles for the plates.");
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.LicensePlate, vehicle.LicensePlate);
 
         var running = (await Phase("apcoa.running_sessions", () => api.GetSessionsAsync(ct)))

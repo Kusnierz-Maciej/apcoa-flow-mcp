@@ -34,7 +34,7 @@ public sealed class Pricing(IApcoaFlowApi api, TimeProvider time)
 
     /// <summary>
     /// The longest stay starting now that costs the same as <paramref name="minutes"/> did (<paramref name="price"/>),
-    /// read off the parking's hourly price curve (<paramref name="parking"/> from <see cref="DetailsWithCurveAsync"/>) and verified with ONE quote (the curve isn't plate-specific); null when
+    /// read off the parking's hourly price curve (<paramref name="parking"/> from <see cref="DetailsWithCurveAsync"/>) and verified with ONE quote for the vehicle (the curve is the default car's prices); null when
     /// the curve shows no longer stay at that price, or the quote disagrees. No searching.
     /// </summary>
     public async Task<int?> LongestAtSamePriceAsync(SpaceDetails parking, string vehicleId, int minutes, Money price, CancellationToken ct)

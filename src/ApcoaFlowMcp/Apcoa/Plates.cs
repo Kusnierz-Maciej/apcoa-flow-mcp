@@ -12,6 +12,13 @@ public static class Plates
     public static string Normalize(string? plate) =>
         new string((plate ?? string.Empty).Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '.' or '·')).ToArray()).ToUpperInvariant();
 
+    /// <summary>
+    /// The account's default vehicle (<c>isDefault</c>), else the first; null without vehicles. A parking's price rows
+    /// are this car's prices (2026-11-29: they show the default car's spent free time, not another car's).
+    /// </summary>
+    public static Vehicle? Default(IEnumerable<Vehicle> vehicles) =>
+        vehicles.FirstOrDefault(v => v.IsDefault) ?? vehicles.FirstOrDefault();
+
     /// <summary>The account vehicle with this plate, or null.</summary>
     public static Vehicle? Find(IEnumerable<Vehicle> vehicles, string? plate)
     {

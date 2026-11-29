@@ -169,8 +169,13 @@ the latest release.
   session left running — possibly billable — by a crashed previous run; runs once per test run, whichever class
   starts first) and `[After(HookType.Class)]` → `LiveApi.EndActiveSessionsAsync(…)`. Classes that start
   sessions also end them after every test (`[After(Test)]`).
-- Use the account's **first registered vehicle** (`LiveApi.FirstRegisteredCar`); never hard-code a plate or id, and
-  don't cache account data between tests (tests must not depend on each other).
+- Use the account's **first registered vehicle** (`LiveApi.FirstRegisteredCar` — the list starts with the default car);
+  never hard-code a plate or id, and don't cache account data between tests (tests must not depend on each other).
+- **The test account needs two cars**, exactly one of them the default (`LiveApi.DefaultCar` / `LiveApi.SecondCar`):
+  a shop's free time is per car and the price rows are the default car's prices — only a second car shows that, and
+  `find_parkings` / `get_parking_details` rely on it (internally only: users can't change the API's default car —
+  it's set when a car is added — so the tools never pick it for them; with several cars they ask for a plate). `AccountContractTests.The_test_account_has_two_cars_one_default_listed_first`
+  fails when the second car is missing.
 - Start sessions **only on a parking from `FreeTestParkings.GetAsync(api, vehicle, freeFor)`**: a saved list of
   pre-pay shop parkings free every day for their free window (found with the sandbox `free-time-candidates`). It tries
   the saved ones whose window covers `freeFor`, shortest first (the long ones stay for the tests that need them),

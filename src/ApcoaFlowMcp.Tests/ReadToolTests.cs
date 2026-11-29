@@ -77,6 +77,17 @@ public class PlatesTests
     }
 
     [Test]
+    public async Task An_unknown_plate_is_named_the_way_it_is_matched()
+    {
+        // " xyz-999 " is matched as XYZ999, and the message names it that way, not as typed.
+        var api = FakeApi.Create();
+        api.SearchAsync(Arg.Any<SearchQuery>(), Arg.Any<CancellationToken>()).Returns(new SearchResponse { Spaces = [new SearchSpace { Id = "p", Name = "P" }] });
+        var text = await FakeApi.Tools(api).FindParkingsAsync("x", licensePlate: " xyz-999 ");
+
+        await Assert.That(text).Contains("\"XYZ999\" isn't one of the account's vehicles (ABC12345)");
+    }
+
+    [Test]
     [Arguments("M-AB 123", "MAB123")]       // German, with a hyphen
     [Arguments("ab 12345", "AB12345")]      // Norwegian
     [Arguments("AB12 CDE", "AB12CDE")]      // British
@@ -119,9 +130,9 @@ public class ReadToolTests
     }
 
     [Test]
-    public async Task FindParkings_with_a_plate_says_which_results_are_free_now_and_for_how_long()
+    public async Task FindParkings_with_another_cars_plate_says_which_results_are_free_now_and_for_how_long()
     {
-        var api = FakeApi.Create();
+        var api = WithSecondCar(FakeApi.Create());
         api.SearchAsync(Arg.Any<SearchQuery>(), Arg.Any<CancellationToken>()).Returns(new SearchResponse
         {
             Spaces = [new SearchSpace { Id = "free", Name = "Biedronka A" }, new SearchSpace { Id = "paid", Name = "Biedronka B" }],
@@ -135,14 +146,14 @@ public class ReadToolTests
             return new PriceQuote { TotalPrice = free ? "PLN 0.00" : "PLN 2.00" };
         });
 
-        var lines = (await FakeApi.Tools(api).FindParkingsAsync("Biedronka", licensePlate: "abc 12345")).Split('\n');
+        var lines = (await FakeApi.Tools(api).FindParkingsAsync("Biedronka", licensePlate: "xyz 777")).Split('\n');
 
-        await Assert.That(lines[0]).IsEqualTo("[free] Biedronka A - free now for up to 1 h 30 min · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 2.00");
-        await Assert.That(lines[1]).IsEqualTo("[paid] Biedronka B - paid now · Up to 1 hour PLN 2.00 · Up to 2 hours PLN 2.00 · Max day price PLN 2.00");
+        await Assert.That(lines[0]).IsEqualTo("[free] Biedronka A - free now for up to 1 h 30 min for XYZ777 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 2.00");
+        await Assert.That(lines[1]).IsEqualTo("[paid] Biedronka B - paid now for XYZ777 · Up to 1 hour PLN 2.00 · Up to 2 hours PLN 2.00 · Max day price PLN 2.00");
     }
 
     [Test]
-    public async Task FindParkings_without_a_plate_summarises_free_time_and_prices_for_any_car()
+    public async Task FindParkings_for_the_only_car_reads_the_free_time_off_the_prices_without_quotes()
     {
         var api = FakeApi.Create();
         api.SearchAsync(Arg.Any<SearchQuery>(), Arg.Any<CancellationToken>()).Returns(new SearchResponse
@@ -153,11 +164,31 @@ public class ReadToolTests
         api.GetSpaceAsync("chorzow", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(Curve("chorzow", "Chorzów", [3m, 7m, 11m], dayMax: 30m));
 
         var lines = (await FakeApi.Tools(api).FindParkingsAsync("x")).Split('\n');
+        var defaultCar = (await FakeApi.Tools(api).FindParkingsAsync("x", licensePlate: "abc 12345")).Split('\n');
 
-        await Assert.That(lines[0]).IsEqualTo("[bied] Biedronka A - free up to 1 h 30 min (any car) · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00");
+        await Assert.That(lines[0]).IsEqualTo("[bied] Biedronka A - free up to 1 h 30 min for ABC12345 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00");
         await Assert.That(lines[1]).IsEqualTo("[chorzow] Chorzów - Up to 1 hour PLN 3.00 · Up to 2 hours PLN 7.00 · Max day price PLN 30.00");
+        await Assert.That(defaultCar).IsEquivalentTo(lines, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(0)
-            .Because("without a vehicle nothing is quoted");
+            .Because("the price rows are the API's default car's prices (here the only car): nothing is quoted for it");
+    }
+
+    [Test]
+    public async Task FindParkings_with_several_cars_and_no_plate_asks_for_one_and_shows_only_the_prices()
+    {
+        var api = WithSecondCar(FakeApi.Create());
+        api.SearchAsync(Arg.Any<SearchQuery>(), Arg.Any<CancellationToken>()).Returns(new SearchResponse
+        {
+            Spaces = [new SearchSpace { Id = "bied", Name = "Biedronka A" }],
+        });
+        api.GetSpaceAsync("bied", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(Curve("bied", "Biedronka A", [0m, 2m, 6m], hint: 90, dayMax: 90m));
+
+        var lines = (await FakeApi.Tools(api).FindParkingsAsync("x")).Split('\n');
+
+        await Assert.That(lines[0]).IsEqualTo("(The account has 2 cars (ABC12345, XYZ777): pass licensePlate to see the free time for one of them; a shop's free time is per car.)")
+            .Because("users can't choose the API's default car, so no car is picked for them");
+        await Assert.That(lines[1]).IsEqualTo("[bied] Biedronka A - Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00");
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(0);
     }
 
     [Test]
@@ -176,8 +207,8 @@ public class ReadToolTests
         var withPlate = await FakeApi.Tools(api).FindParkingsAsync("Ostrów", licensePlate: "ABC12345");
         var typo = await FakeApi.Tools(api).FindParkingsAsync("Ostrów", licensePlate: "XYZ999");
 
-        await Assert.That(withPlate).IsEqualTo("[ostrow] Targowiska Ostrów - free now for at least 5 h · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 0.00 · Max day price PLN 3.00");
-        await Assert.That(typo).Contains("isn't one of the account's vehicles, so free time wasn't checked");
+        await Assert.That(withPlate).IsEqualTo("[ostrow] Targowiska Ostrów - free for at least 5 h for ABC12345 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 0.00 · Max day price PLN 3.00");
+        await Assert.That(typo).Contains("\"XYZ999\" isn't one of the account's vehicles (ABC12345), so free time isn't shown; see get_vehicles.");
         await Assert.That(typo).Contains("[ostrow] Targowiska Ostrów");
     }
 
@@ -246,6 +277,37 @@ public class ReadToolTests
 
         await Assert.That(text).Contains("Biedronka Opole ul. Ozimska 48, ABC12345, 2 h from now: 2.00 PLN (charged at start).");
         await Assert.That(text).Contains("Free for up to 1 h 30 min for this vehicle right now");
+    }
+
+    [Test]
+    public async Task GetParkingDetails_is_for_the_given_car_and_asks_for_one_when_there_are_several()
+    {
+        var api = WithSecondCar(FakeApi.Create());
+        api.GetSpaceAsync("bied", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(Curve("bied", "Biedronka A", [0m, 2m, 6m], hint: 90));
+        api.GetSpacesByBoundingBoxAsync(Arg.Any<BoundingBoxQuery>(), Arg.Any<CancellationToken>()).Returns([]);
+        // The rows (the API's default car ABC12345's prices) say free for 1.5 h; XYZ777 has used its free time here.
+        FakeApi.Quotes(api, minutes => minutes <= 60 ? 3m : 6m);
+
+        var other = await FakeApi.Tools(api).GetParkingDetailsAsync("bied", licensePlate: "XYZ777");
+        var rowsCar = await FakeApi.Tools(api).GetParkingDetailsAsync("bied", licensePlate: "abc12345");
+        var none = await FakeApi.Tools(api).GetParkingDetailsAsync("bied");
+
+        await Assert.That(other).Contains("  For XYZ777 right now: no free time; 1 h costs 3.00 PLN (get_price for other stays)");
+        await Assert.That(other).DoesNotContain("Hour by hour").Because("the hour-by-hour prices are another car's");
+        await Assert.That(rowsCar).Contains("  Hour by hour if you start now (for ABC12345): up to 1 h: 0.00 PLN");
+        await Assert.That(none).Contains("  (The account has 2 cars (ABC12345, XYZ777): pass licensePlate to see the free time for one of them; a shop's free time is per car.)");
+        await Assert.That(none).DoesNotContain("Hour by hour");
+    }
+
+    /// <summary>The fake account with a second, non-default car (XYZ777) next to the default ABC12345.</summary>
+    private static IApcoaFlowApi WithSecondCar(IApcoaFlowApi api)
+    {
+        api.GetVehiclesAsync(Arg.Any<CancellationToken>()).Returns(
+        [
+            new Vehicle { Id = FakeApi.VehicleId, LicensePlate = FakeApi.LicensePlate, Description = FakeApi.VehicleDescription, IsDefault = true },
+            new Vehicle { Id = "second-car", LicensePlate = "XYZ777", Description = "Second car", IsDefault = false },
+        ]);
+        return api;
     }
 
     /// <summary>Details with an hourly price curve, as <c>priceOptions=1…N</c> returns it: hour i+1 costs <paramref name="hourly"/>[i].</summary>
@@ -467,7 +529,7 @@ public class ReadToolTests
             "  Up to 1 hour: PLN 0.00\n" +
             "  Up to 2 hours: PLN 2.00\n" +
             "  Max day price: PLN 50.00\n" +
-            "  Hour by hour if you start now (any vehicle; get_price checks yours): up to 1 h: 0.00 PLN, 2 h: 2.00 PLN, 3 h–23 h: 6.00 PLN\n" +
+            "  Hour by hour if you start now (for ABC12345): up to 1 h: 0.00 PLN, 2 h: 2.00 PLN, 3 h–23 h: 6.00 PLN\n" +
             "  Rules: 1,5 godziny parkowania za darmo\n" +
             "  Parking fees: Prices include convenience fees\n" +
             "Amenities: EV charging, season tickets\n" +

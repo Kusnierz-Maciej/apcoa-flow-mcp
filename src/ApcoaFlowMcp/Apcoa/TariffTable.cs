@@ -13,7 +13,8 @@ namespace ApcoaFlowMcp.Apcoa;
 /// <item>Hour 24 is the "Max day price": the current day's maximum, not a dated 24 h stay (Ostrów on a Saturday evening:
 /// 5.00 while a 24 h stay quotes 0.00). It is kept apart as <see cref="Curve.DayMax"/>.</item>
 /// </list>
-/// The rows are the same for every vehicle, so a deduction from them gets one verifying quote.
+/// The rows carry no plate but are the account's default car's prices (a shop's free time it has used shows as paid;
+/// 2026-11-29, a second car), so a deduction from them gets one verifying quote for the car being parked.
 /// </summary>
 public static class TariffTable
 {
