@@ -19,8 +19,8 @@ namespace ApcoaFlowMcp.Tests;
 /// <summary>
 /// The whole OAuth 2.1 flow against the real HTTP host running in memory (no process, no ports, no account):
 /// metadata → dynamic registration → sign-in form → code + PKCE → token → Bearer /mcp tool call → refresh
-/// rotation → key revocation. The APCOA login validator, API and parking data source are mocked and the parking
-/// hosted services are removed; the real login is pinned by the live contract tests (AccountContractTests).
+/// rotation → key revocation. The APCOA login validator and API are mocked and hosted services are removed (no
+/// background work in tests); the real login is pinned by the live contract tests (AccountContractTests).
 /// </summary>
 public class OAuthFlowTests
 {
