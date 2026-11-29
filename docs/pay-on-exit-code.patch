@@ -1,0 +1,279 @@
+diff --git a/src/ApcoaFlow.Sandbox/Scenarios/PayOnExitCandidatesScenario.cs b/src/ApcoaFlow.Sandbox/Scenarios/PayOnExitCandidatesScenario.cs
+new file mode 100644
+index 0000000..a09851b
+--- /dev/null
++++ b/src/ApcoaFlow.Sandbox/Scenarios/PayOnExitCandidatesScenario.cs
+@@ -0,0 +1,90 @@
++using ApcoaFlow.Sandbox.Dumping;
++using ApcoaFlowApiClient.Api;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace ApcoaFlow.Sandbox.Scenarios;
++
++/// <summary>
++/// WHAT: looks for pay-on-exit parkings (details <c>ctaButtonType: "pay"</c>). One Europe-wide map call; the pins'
++/// <c>parkingType</c> values are counted; details are fetched for every pin whose type isn't <c>startStop</c> or
++/// <c>anpr</c>, plus a random sample of the others (<c>SANDBOX_SAMPLE</c>, default 150), and their
++/// <c>ctaButtonType</c> counted. For each <c>pay</c> parking: its details, and quotes for the test car with no
++/// duration, 0 s and 1 h (each may fail; the status and body are logged). Read-only: nothing is started.
++/// WHY: a pay-on-exit session has no end time the user can set, so it can't be priced up front and the free tools
++/// can't promise "free". Before deciding how to start one, we need a real one on the wire (docs/API-NOTES.md "Pay on
++/// exit"). Static, app 26.12.1 web (2026-11-29): <c>ctaButtonType</c> picks the booking flow; for <c>pay</c> the app
++/// opens a "payOnExitLookUp" step instead of the duration picker, has no end-date picker and no duration quote
++/// (both throw "not supported in pay on exit"), and its <c>startParking</c> body always carries an <c>endDate</c>
++/// (non-nullable in the serializer). The app's parking-type enum is unknownSpaceParking, unsupportedSpaceParking,
++/// anpr, startStop, payOnEntry, payOnExit.
++/// FOUND (2026-11-29): 5,504 pins: startStop 4,119, anpr 641, payOnEntry 405, unsupportedSpaceParking 312, payOnExit 27.
++/// payOnExit ↔ ctaButtonType "pay" (27 of 27, all GB barrier car parks: hospitals, shopping centres, stations);
++/// payOnEntry → startParking (GB), unsupportedSpaceParking → startCharging, anpr → none. A pay parking has no
++/// maxDuration, no usual stay, no presets; tariff rows in subsections.
++/// FOUND (2026-11-29): quotes without a duration → 400 InvalidArguments "Either a duration or a start and end time must
++/// be provided."; Duration 0 / 3600 → a post-pay quote (prepaymentMode none) ending at the tariff band's end (0.00 for
++/// the first 20–30 min at 8 hospitals); 3 parkings 400 FaBadRequest "Unable to park for the selected duration…", 4
++/// parkings 400 InvalidArguments "We were not able to locate the vehicle in this car park." (a plate lookup).
++/// </summary>
++public sealed class PayOnExitCandidatesScenario : IScenario
++{
++    public string Name => "pay-on-exit-candidates";
++    public string Description => "Finds pay-on-exit parkings (ctaButtonType pay) via the map's parkingType and a details sample; quotes them. Read-only.";
++
++    public async Task RunAsync(IServiceProvider services, DumpRun run, CancellationToken ct)
++    {
++        var api = services.GetRequiredService<IApcoaFlowApi>();
++        var car = (await api.GetVehiclesAsync(ct)).First();
++        var sample = int.TryParse(Environment.GetEnvironmentVariable("SANDBOX_SAMPLE"), out var n) && n >= 0 ? n : 150;
++
++        var pins = await api.GetSpacesByBoundingBoxAsync(new BoundingBoxQuery
++        {
++            SwLatitude = 34, SwLongitude = -25, NeLatitude = 72, NeLongitude = 45, Zoom = 3,
++        }, ct);
++        run.Log($"{pins.Count} pins; parkingType: " + string.Join(", ",
++            pins.GroupBy(p => p.ParkingType ?? "(null)").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")));
++
++        var ordinary = new HashSet<string> { "startStop", "anpr" };
++        var unusual = pins.Where(p => !ordinary.Contains(p.ParkingType ?? "")).ToList();
++        var others = pins.Where(p => ordinary.Contains(p.ParkingType ?? "")).OrderBy(_ => Random.Shared.Next()).Take(sample);
++        run.Log($"details for {unusual.Count} unusual pins + {Math.Min(sample, pins.Count - unusual.Count)} sampled ones");
++
++        var cta = new Dictionary<string, int>();
++        var pay = new List<string>();
++        foreach (var pin in unusual.Concat(others))
++        {
++            try
++            {
++                var d = await api.GetSpaceAsync(pin.Id, [1, 2, 24], ct);
++                var key = $"{pin.ParkingType}/{d.CtaButtonType ?? "(null)"}";
++                cta[key] = cta.GetValueOrDefault(key) + 1;
++                if (!ordinary.Contains(pin.ParkingType ?? "") || d.CtaButtonType is not ("startParking" or "none"))
++                    run.Log($"{pin.ParkingType} | cta {d.CtaButtonType} | auto {d.SessionsStartAutomatically} | {d.CountryCode} | " +
++                            $"{d.Name} | {pin.Id} | code {d.TariffCode} | max {d.MaxDuration}");
++                if (d.CtaButtonType == "pay")
++                    pay.Add(pin.Id);
++            }
++            catch (Refit.ApiException ex)
++            {
++                run.Log($"{pin.ParkingType} | {pin.Name} | {pin.Id}: details {(int)ex.StatusCode}");
++            }
++        }
++        run.Log("parkingType/ctaButtonType: " + string.Join(", ", cta.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
++
++        foreach (var id in pay)
++        foreach (var duration in new int?[] { null, 0, 3600 })
++        {
++            try
++            {
++                var q = await api.GetPriceAsync(new PriceQuery { SpaceId = id, LicensePlateId = car.Id, Duration = duration }, ct);
++                run.Log($"pay {id}, duration {duration?.ToString() ?? "none"}: {q.TotalPrice} ({q.PrepaymentMode}), " +
++                        $"start {q.StartDate}, end {q.EndDate}");
++            }
++            catch (Refit.ApiException ex)
++            {
++                run.Log($"pay {id}, duration {duration?.ToString() ?? "none"}: {(int)ex.StatusCode} {ex.Content}");
++            }
++        }
++        run.Log(pay.Count == 0 ? "no pay-on-exit parking found" : $"{pay.Count} pay-on-exit parking(s)");
++    }
++}
+diff --git a/src/ApcoaFlow.Sandbox/Scenarios/ScenarioRegistry.cs b/src/ApcoaFlow.Sandbox/Scenarios/ScenarioRegistry.cs
+index 1a69bd1..146064a 100644
+--- a/src/ApcoaFlow.Sandbox/Scenarios/ScenarioRegistry.cs
++++ b/src/ApcoaFlow.Sandbox/Scenarios/ScenarioRegistry.cs
+@@ -17,6 +17,7 @@ public static class ScenarioRegistry
+         new ParkingPricingScenario(),
+         new CountriesScenario(),
+         new PostPaySessionScenario(),
++        new PayOnExitCandidatesScenario(),
+     ];
+ 
+     public static IScenario? Find(string name) =>
+diff --git a/src/ApcoaFlowMcp.Tests/ReadToolTests.cs b/src/ApcoaFlowMcp.Tests/ReadToolTests.cs
+index 98b454d..ae9b40e 100644
+--- a/src/ApcoaFlowMcp.Tests/ReadToolTests.cs
++++ b/src/ApcoaFlowMcp.Tests/ReadToolTests.cs
+@@ -448,7 +448,7 @@ public class ReadToolTests
+     [Test]
+     public async Task An_active_session_without_an_end_time_reminds_the_user_to_end_it()
+     {
+-        // sessions.endDate is nullable (web app 26.12.1), e.g. plate recognition.
++        // sessions.endDate is nullable (web app 26.12.1): plate recognition, or a pay-on-exit parking started in the app.
+         var api = FakeApi.Create();
+         api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns(
+         [
+@@ -467,6 +467,22 @@ public class ReadToolTests
+                                           "until it's ended: remember to end it (end_session) when you leave), charged at the end, can't be extended");
+     }
+ 
++    [Test]
++    public async Task GetParkingDetails_of_a_pay_on_exit_parking_says_it_isnt_supported_yet()
++    {
++        var api = FakeApi.Create();
++        api.GetSpaceAsync("exit", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
++        {
++            Id = "exit", Name = "Barrier car park", CtaButtonType = "pay", Coordinates = new Coordinates(52.4, 16.95),
++        });
++        api.GetSpacesByBoundingBoxAsync(Arg.Any<BoundingBoxQuery>(), Arg.Any<CancellationToken>()).Returns([]);
++
++        var text = await FakeApi.Tools(api).GetParkingDetailsAsync("exit");
++
++        await Assert.That(text).Contains("  Sessions: it's a pay-on-exit parking, and this kind of parking isn't supported yet.");
++        await Assert.That(text).DoesNotContain("You start and end a session");
++    }
++
+     [Test]
+     public async Task History_shows_cost_and_end_time()
+     {
+diff --git a/src/ApcoaFlowMcp.Tests/WriteToolTests.cs b/src/ApcoaFlowMcp.Tests/WriteToolTests.cs
+index 16e205a..03a11c7 100644
+--- a/src/ApcoaFlowMcp.Tests/WriteToolTests.cs
++++ b/src/ApcoaFlowMcp.Tests/WriteToolTests.cs
+@@ -31,34 +31,51 @@ public class WriteToolTests
+     }
+ 
+     [Test]
+-    public async Task A_parking_the_tools_cant_start_is_refused_and_nothing_starts()
++    public async Task A_plate_recognition_parking_that_cant_be_started_says_so()
+     {
+-        // Only ctaButtonType "startParking" is started; any other kind (a charger, a pay-on-exit car park — not
+-        // supported, docs/PAY-ON-EXIT-FINDINGS.md) is refused with no start call.
+         var api = ForStarts(_ => 0m);
+         api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
+         {
+-            Id = ParkingId, Name = ParkingName, CtaButtonType = "somethingNew",
++            Id = ParkingId, Name = "Lidl Poznań ul. Fabryczna 23", CtaButtonType = "none", SessionsStartAutomatically = true,
+         });
+ 
+-        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, ParkingName, "ABC12345");
++        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, "Lidl Poznań ul. Fabryczna 23", "ABC12345");
+ 
+-        await Assert.That(text).Contains($"Sessions can't be started at {ParkingName} with these tools. Nothing was started.");
++        await Assert.That(text).Contains("recognises plates and starts and ends sessions by itself");
+         await NoStart(api);
+     }
+ 
+     [Test]
+-    public async Task A_plate_recognition_parking_that_cant_be_started_says_so()
++    public async Task A_pay_on_exit_parking_is_refused_as_not_supported_yet()
+     {
+         var api = ForStarts(_ => 0m);
+         api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
+         {
+-            Id = ParkingId, Name = "Lidl Poznań ul. Fabryczna 23", CtaButtonType = "none", SessionsStartAutomatically = true,
++            Id = ParkingId, Name = ParkingName, CtaButtonType = "pay",
+         });
+ 
+-        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, "Lidl Poznań ul. Fabryczna 23", "ABC12345");
++        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60);
+ 
+-        await Assert.That(text).Contains("recognises plates and starts and ends sessions by itself");
++        await Assert.That(text).Contains($"Sessions can't be started at {ParkingName}: it's a pay-on-exit parking, and this kind of parking isn't supported yet. Nothing was started.");
++        await NoStart(api);
++    }
++
++    [Test]
++    public async Task A_free_start_on_a_pay_on_exit_parking_is_refused_because_it_has_no_end_time()
++    {
++        // A session with no end time costs money if it isn't ended in time, even on a free parking: free starts
++        // never start one and point to start_session (user, 2026-11-29).
++        var api = ForStarts(_ => 0m);
++        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
++        {
++            Id = ParkingId, Name = ParkingName, CtaButtonType = "pay",
++        });
++
++        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, ParkingName, "ABC12345");
++
++        await Assert.That(text).Contains($"{ParkingName} can't be started with a free start: it's a pay-on-exit parking: a session there has no end time");
++        await Assert.That(text).Contains("so use start_session");
++        await Assert.That(text).EndsWith("Nothing was started.");
+         await NoStart(api);
+     }
+ 
+diff --git a/src/ApcoaFlowMcp/Apcoa/Sessions.cs b/src/ApcoaFlowMcp/Apcoa/Sessions.cs
+index 2276afe..dd07b73 100644
+--- a/src/ApcoaFlowMcp/Apcoa/Sessions.cs
++++ b/src/ApcoaFlowMcp/Apcoa/Sessions.cs
+@@ -63,9 +63,12 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
+             return Refused("not_startable", parking.SessionsStartAutomatically
+                 ? $"Sessions can't be started at {parking.Name}: it recognises plates and starts and ends sessions by itself " +
+                   "when the car enters and leaves (see get_parking_details for its rules and free time)."
+-                : parking.CtaButtonType == "none"
+-                    ? $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either)."
+-                    : $"Sessions can't be started at {parking.Name} with these tools. Nothing was started.");
++                : parking.CtaButtonType == "pay" && mode == StartMode.FreeOnly
++                    ? $"{parking.Name} can't be started with a free start: it's a pay-on-exit parking: {Text.NoEndTimeNotFree} " +
++                      "(it doesn't support pay-on-exit parkings yet either). Nothing was started."
++                : parking.CtaButtonType == "pay"
++                    ? $"Sessions can't be started at {parking.Name}: {Text.PayOnExit}. Nothing was started."
++                    : $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either).");
+ 
+         var card = await Phase("apcoa.payment_method", () => DefaultMethodAsync(parking.Id, ct));
+         if (card.Refusal is { } noMethod)
+diff --git a/src/ApcoaFlowMcp/Apcoa/Text.cs b/src/ApcoaFlowMcp/Apcoa/Text.cs
+index 57e62ec..6c06dd6 100644
+--- a/src/ApcoaFlowMcp/Apcoa/Text.cs
++++ b/src/ApcoaFlowMcp/Apcoa/Text.cs
+@@ -7,10 +7,28 @@ namespace ApcoaFlowMcp.Apcoa;
+ public static class Text
+ {
+     /// <summary>
+-    /// Said for a session without an end time (<c>sessions</c> <c>endDate: null</c>, e.g. plate recognition): nothing ends it, so the user has to.
++    /// Said for a session without an end time (<c>sessions</c> <c>endDate: null</c>: plate recognition, or a pay-on-exit
++    /// parking started in the app): nothing ends it, so the user has to.
+     /// </summary>
+     public const string NoEndReminder = "it has no end time and runs until it's ended: remember to end it (end_session) when you leave";
+ 
++    /// <summary>
++    /// A pay-on-exit parking (<c>ctaButtonType: "pay"</c>; web app 26.12.1, 2026-11-29): the app starts a session there
++    /// with no duration and no end ("the amount is charged when you leave"). Not supported yet (user, 2026-11-29: a
++    /// later to-do, see docs/API-NOTES.md "Pay on exit"), so the tools only say so.
++    /// </summary>
++    public const string PayOnExit = "it's a pay-on-exit parking, and this kind of parking isn't supported yet";
++
++    /// <summary>
++    /// Why the free tools never start a session that has no end time (user, 2026-11-29): its cost depends on when it's
++    /// ended, so even a free parking costs money if the user forgets to end it — the free tools can't promise "free".
++    /// Such parkings go through start_session (the normal tool, which confirms the cost). Only a session with an end time
++    /// is billed as quoted (docs/API-NOTES.md "Sessions").
++    /// </summary>
++    public const string NoEndTimeNotFree =
++        "a session there has no end time and is charged when it's ended, so even if the parking is free it can cost " +
++        "money if the session isn't ended in time; free starts are only for sessions with an end time, so use start_session";
++
+     public static string Duration(int minutes) => minutes switch
+     {
+         < 60 => $"{minutes} min",
+diff --git a/src/ApcoaFlowMcp/Tools/ApcoaFlowTools.cs b/src/ApcoaFlowMcp/Tools/ApcoaFlowTools.cs
+index a1c5818..4dd2132 100644
+--- a/src/ApcoaFlowMcp/Tools/ApcoaFlowTools.cs
++++ b/src/ApcoaFlowMcp/Tools/ApcoaFlowTools.cs
+@@ -250,8 +250,8 @@ public sealed class ApcoaFlowTools(
+         sb.AppendLine(p.CtaButtonType switch // same rule as the start tools
+         {
+             null or "startParking" => "  You start and end a session (start_session / start_free_session, or in the APCOA Flow app).",
+-            "none" => "  Sessions can't be started here (not in the APCOA Flow app either).",
+-            _ => "  Sessions can't be started here with these tools.",
++            "pay" => $"  Sessions: {Text.PayOnExit}.",
++            _ => "  Sessions can't be started here (not in the APCOA Flow app either).",
+         });
+         if (p.SessionsStartAutomatically || pin?.ParkingType == "anpr")
+             sb.AppendLine("  Plate recognition: sessions start and end automatically when the car enters and leaves.");

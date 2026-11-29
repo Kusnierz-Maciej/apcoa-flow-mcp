@@ -194,17 +194,13 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
   licensePlate, …}, details: [{title: "Total", subTitle: "0", footer: "PLN"}], extensionType: "flexible", promoCode,
   canApplyPromoCode, paymentFlow: "prePay" | "postPay"}]`; `[]` when none. There is no `GET sessions/{id}` (404).
   [static, app 26.12.1 web, 2026-11-29] `endDate` may be **null** (a session with no end: plate recognition, or a
-  pay-on-exit parking, below); the tools then tell the user to remember to end it. `extensionType` is one of `none`,
+  pay-on-exit parking — not supported, see PAY-ON-EXIT-FINDINGS.md); the tools then tell the user to remember to end it. `extensionType` is one of `none`,
   `preset`, `flexible`, `flexibleExtensionOnly`; also `paymentAuthorizedAmount` (string, a card hold?) and
   `requiresPrepayment` — the app reads both but shows neither (its "Pre-auth amount summary" text is never used).
-- **Pay on exit** [static, app 26.12.1 web, 2026-11-29]: `ctaButtonType` is `startCharging`, `startParking`, `none`
-  or **`pay`**. For `pay` the app skips the duration picker ("not supported in pay on exit") and starts a session
-  with no end; its BLIK message says "the amount is charged when you leave". None among ~400 details in our dumps (all
-  `startParking` or `none`), so its start body is unseen. **To do (user, 2026-11-29): support later**; until then
-  the tools answer "this kind of parking isn't supported yet". Needed first: a `pay` parking (scan with the sandbox),
-  then the app's start (`startParking` without `endDate`?), quote (`prices` with `TicketNumber`?) and stop on the wire,
-  driven in Chrome with `guard.js`. Time limit the
-  app shows anywhere: `maxDuration` ("Maximum parking duration in days: N", "Parking time exceeds max minutes for this
+- **Pay on exit** (`ctaButtonType: "pay"`, 27 GB barrier car parks): **not supported** — everything known, the
+  unknowns and the removed code are in [`PAY-ON-EXIT-FINDINGS.md`](PAY-ON-EXIT-FINDINGS.md) (2026-11-29). The start
+  tools start only `ctaButtonType: "startParking"` and refuse every other kind.
+- **Time limit** the app shows anywhere: `maxDuration` ("Maximum parking duration in days: N", "Parking time exceeds max minutes for this
   tariff"). Cost limit: none for sessions started by hand — the only one is the ANPR automatic-payment maximum
   (`users/settings`, see "Prices").
 - **Extend**: `POST /api/v1/sessions/updateParkingDuration {sessionId, newEnd, paymentMethodId, promoCode}`; the
@@ -221,7 +217,10 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
   was in `sessions` until 19:20:45 and gone at 19:21:46 (planned 19:21:27 UTC); history then said `billed`, end =
   the planned end, PLN 0.00, at once. While running: `paymentFlow: "postPay"`, `extensionType: "flexible"`, can be
   stopped and extended, details "Total 0 PLN", history 404 throughout; `updatedPrice` for +15 min said PLN 0.00. So a
-  post-pay session has a real end like a pre-pay one: it doesn't run on until stopped.
+  post-pay session has a real end like a pre-pay one: it doesn't run on until stopped. **A 0.00 quote is trusted
+  whenever the session gets an end time** (every start sends `endDate`), pre-pay or post-pay, so the free tools need
+  no post-pay guard (user, 2026-11-29). Only a session **without** an end time (pay on exit, see PAY-ON-EXIT-FINDINGS.md) can't be priced
+  up front: what it costs depends on when it's stopped.
 
 ## History
 
@@ -266,7 +265,9 @@ after a **dated** quote for the test car says 0.00 for the whole time, and end t
   different towns).
 - Not saved: parkings free only **on some days or hours** (church and cemetery parkings are free on Sundays and at
   night, paid on weekdays; Ostrów Wlkp. III is paid on Saturday 06–15) — the nightly run is at 03:25 Europe/Warsaw
-  every day — and **post-pay** parkings (charged at the end; a 0.00 quote there isn't trusted, see "Prices").
+  every day — and **post-pay** parkings. Their 0.00 quote is trusted (a session with an end time ends by itself and
+  is billed as quoted: Wawelska 2026-11-29, see "Sessions"), but the list stays pre-pay by choice: one paid probe so
+  far, and a pre-pay 0.00 is charged at the start, so nothing is left to the end.
 - `FreeTestParkings.GetAsync(api, vehicle, freeFor)` tries the saved ones whose window covers `freeFor`, shortest
   first; checks details (still there, same name, `ctaButtonType: startParking`, not `sessionsStartAutomatically`)
   and the dated quote; skips one used earlier in the run (`MarkUsedUp`) or whose free time the test car has spent (it

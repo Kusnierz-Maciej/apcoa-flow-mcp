@@ -58,8 +58,9 @@ and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA F
 - **Sign-in** with e-mail + password needs the e-mail to be verified in the APCOA Flow app.
 - **Pre-pay** parkings charge at start and don't refund an early stop.
 - **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
-- **Pay-on-exit** parkings (no end time, charged when you leave) aren't supported yet: the tools say so. A running
-  session with no end time is listed with a reminder to end it.
+- **Pay-on-exit** parkings (barrier car parks, so far only in Great Britain) aren't supported: the start tools
+  refuse them (see [`docs/PAY-ON-EXIT-FINDINGS.md`](docs/PAY-ON-EXIT-FINDINGS.md)). A running session with no end
+  time is listed with a reminder to end it.
 - **Same price, longer stay** looks at most 23 h ahead (the parking's hourly prices end there); longer stays are
   still quoted exactly.
 - Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,

@@ -448,7 +448,7 @@ public class ReadToolTests
     [Test]
     public async Task An_active_session_without_an_end_time_reminds_the_user_to_end_it()
     {
-        // sessions.endDate is nullable (web app 26.12.1): plate recognition, or a pay-on-exit parking started in the app.
+        // sessions.endDate is nullable (web app 26.12.1), e.g. plate recognition.
         var api = FakeApi.Create();
         api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns(
         [
@@ -465,22 +465,6 @@ public class ReadToolTests
 
         await Assert.That(text).IsEqualTo("[35da0b7f] Katowice ul. Sobieskiego 23 - ABC12345, from 14:50 (it has no end time and runs " +
                                           "until it's ended: remember to end it (end_session) when you leave), charged at the end, can't be extended");
-    }
-
-    [Test]
-    public async Task GetParkingDetails_of_a_pay_on_exit_parking_says_it_isnt_supported_yet()
-    {
-        var api = FakeApi.Create();
-        api.GetSpaceAsync("exit", Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
-        {
-            Id = "exit", Name = "Barrier car park", CtaButtonType = "pay", Coordinates = new Coordinates(52.4, 16.95),
-        });
-        api.GetSpacesByBoundingBoxAsync(Arg.Any<BoundingBoxQuery>(), Arg.Any<CancellationToken>()).Returns([]);
-
-        var text = await FakeApi.Tools(api).GetParkingDetailsAsync("exit");
-
-        await Assert.That(text).Contains("  Sessions: it's a pay-on-exit parking, and this kind of parking isn't supported yet.");
-        await Assert.That(text).DoesNotContain("You start and end a session");
     }
 
     [Test]

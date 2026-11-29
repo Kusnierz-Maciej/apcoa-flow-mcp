@@ -31,6 +31,23 @@ public class WriteToolTests
     }
 
     [Test]
+    public async Task A_parking_the_tools_cant_start_is_refused_and_nothing_starts()
+    {
+        // Only ctaButtonType "startParking" is started; any other kind (a charger, a pay-on-exit car park — not
+        // supported, docs/PAY-ON-EXIT-FINDINGS.md) is refused with no start call.
+        var api = ForStarts(_ => 0m);
+        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
+        {
+            Id = ParkingId, Name = ParkingName, CtaButtonType = "somethingNew",
+        });
+
+        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, ParkingName, "ABC12345");
+
+        await Assert.That(text).Contains($"Sessions can't be started at {ParkingName} with these tools. Nothing was started.");
+        await NoStart(api);
+    }
+
+    [Test]
     public async Task A_plate_recognition_parking_that_cant_be_started_says_so()
     {
         var api = ForStarts(_ => 0m);
@@ -42,21 +59,6 @@ public class WriteToolTests
         var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, "Lidl Poznań ul. Fabryczna 23", "ABC12345");
 
         await Assert.That(text).Contains("recognises plates and starts and ends sessions by itself");
-        await NoStart(api);
-    }
-
-    [Test]
-    public async Task A_pay_on_exit_parking_is_refused_as_not_supported_yet()
-    {
-        var api = ForStarts(_ => 0m);
-        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
-        {
-            Id = ParkingId, Name = ParkingName, CtaButtonType = "pay",
-        });
-
-        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60);
-
-        await Assert.That(text).Contains($"Sessions can't be started at {ParkingName}: it's a pay-on-exit parking, and this kind of parking isn't supported yet. Nothing was started.");
         await NoStart(api);
     }
 

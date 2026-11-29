@@ -250,8 +250,8 @@ public sealed class ApcoaFlowTools(
         sb.AppendLine(p.CtaButtonType switch // same rule as the start tools
         {
             null or "startParking" => "  You start and end a session (start_session / start_free_session, or in the APCOA Flow app).",
-            "pay" => $"  Sessions: {Text.PayOnExit}.",
-            _ => "  Sessions can't be started here (not in the APCOA Flow app either).",
+            "none" => "  Sessions can't be started here (not in the APCOA Flow app either).",
+            _ => "  Sessions can't be started here with these tools.",
         });
         if (p.SessionsStartAutomatically || pin?.ParkingType == "anpr")
             sb.AppendLine("  Plate recognition: sessions start and end automatically when the car enters and leaves.");

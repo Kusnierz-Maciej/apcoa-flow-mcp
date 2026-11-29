@@ -63,9 +63,9 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
             return Refused("not_startable", parking.SessionsStartAutomatically
                 ? $"Sessions can't be started at {parking.Name}: it recognises plates and starts and ends sessions by itself " +
                   "when the car enters and leaves (see get_parking_details for its rules and free time)."
-                : parking.CtaButtonType == "pay"
-                    ? $"Sessions can't be started at {parking.Name}: {Text.PayOnExit}. Nothing was started."
-                    : $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either).");
+                : parking.CtaButtonType == "none"
+                    ? $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either)."
+                    : $"Sessions can't be started at {parking.Name} with these tools. Nothing was started.");
 
         var card = await Phase("apcoa.payment_method", () => DefaultMethodAsync(parking.Id, ct));
         if (card.Refusal is { } noMethod)

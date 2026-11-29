@@ -111,8 +111,8 @@ Payment: card (Stripe)
 
 A plate-recognition parking (e.g. Lidl Poznań ul. Fabryczna 23) says `Sessions can't be started here …` and
 `Plate recognition: sessions start and end automatically when the car enters and leaves.`; the start tools refuse
-there. A pay-on-exit parking (`ctaButtonType: "pay"`) says `Sessions: it's a pay-on-exit parking, and this kind of
-parking isn't supported yet.`; the start tools refuse there with the same words.
+there. Any other parking the tools can't start (a pay-on-exit car park, a charger) says `Sessions can't be
+started here with these tools.` and the start tools refuse there (pay on exit: [PAY-ON-EXIT-FINDINGS.md](PAY-ON-EXIT-FINDINGS.md)).
 
 ## `get_price`
 

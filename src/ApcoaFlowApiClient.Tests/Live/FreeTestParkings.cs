@@ -29,7 +29,8 @@ internal static class FreeTestParkings
     // next week's Monday 03:25 (the nightly run), Wednesday 14:00 and Saturday 10:00 (1 h; Biedronka: "free session
     // every 4 hours" per parking). Saved: the six with another free window, and one 90-min parking per town for every
     // second town (spread over Poland). Not saved: church/cemetery parkings and Ostrów Wlkp. III (free only on some
-    // days or hours) and post-pay parkings (a 0.00 quote there isn't trusted). Windows are the longest of 30/60/90/
+    // days or hours) and post-pay parkings (their 0.00 quote is trusted when the session has an end time, Wawelska
+    // 2026-11-29, but the list stays pre-pay by choice: charged at the start). Windows are the longest of 30/60/90/
     // 120/180/240 min quoted 0.00; "usual stay" is the details' defaultLengthOfStayInMinutes where it differs.
     public static readonly IReadOnlyList<Saved> All =
     [
