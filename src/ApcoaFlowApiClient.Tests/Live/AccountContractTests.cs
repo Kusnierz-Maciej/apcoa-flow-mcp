@@ -20,6 +20,17 @@ public class AccountContractTests
     public static Task Sweep() => LiveApi.EndActiveSessionsAsync("after AccountContractTests");
 
     [Test]
+    public async Task The_test_accounts_email_and_password_are_configured()
+    {
+        // Every other live test needs them; without this test a missing (or, in CI, empty) secret shows up as an
+        // initialisation error or a refused sign-in that looks like an API change. Checks presence only, never prints.
+        var (email, password) = LiveApi.ConfiguredCredentials();
+
+        await Assert.That(email).IsNotNull().Because($"the test account's e-mail is missing: {LiveApi.CredentialsHelp}");
+        await Assert.That(password).IsNotNull().Because($"the test account's password is missing: {LiveApi.CredentialsHelp}");
+    }
+
+    [Test]
     public async Task Password_grant_with_the_email_returns_an_access_and_a_refresh_token()
     {
         var outcome = await LiveApi.Services.GetRequiredService<TokenClient>().PasswordGrantAsync(LiveApi.Credentials, default);

@@ -11,7 +11,7 @@ namespace ApcoaFlowApiClient.Tests.Live;
 /// Shared setup and housekeeping for live tests against the real APCOA Flow API with the test account (user-secrets id
 /// <c>apcoa-flow-api-tests</c>, or env <c>ApcoaFlow__Email</c> / <c>ApcoaFlow__Password</c>). Every
 /// <c>[Category("LiveApi")]</c> class carries <c>[NotInParallel(LiveApi.Serial)]</c> (one account, one rate limit,
-/// one active session per plate), calls <see cref="SweepOnceAtStartAsync"/> from <c>[Before(HookType.Class)]</c> and
+/// one active session per plate), calls <see cref="SweepOnceAtStartAsync"/> (preflight + sweep) from <c>[Before(HookType.Class)]</c> and
 /// <see cref="EndActiveSessionsAsync"/> from <c>[After(HookType.Class)]</c>.
 /// </summary>
 internal static class LiveApi
@@ -91,8 +91,20 @@ internal static class LiveApi
 
     private static readonly Lazy<Task> StartSweep = new(() => EndActiveSessionsAsync("start-of-run"));
 
-    /// <summary>Once per run: ends sessions a crashed previous run left running (they can bill).</summary>
-    public static Task SweepOnceAtStartAsync() => StartSweep.Value;
+    /// <summary>
+    /// Every live class's <c>[Before(HookType.Class)]</c>: first the preflight (the credentials are set, no API call:
+    /// without them every class fails at once with the reason, so the whole run ends in seconds instead of each test
+    /// failing its own way), then once per run the sweep that ends sessions a crashed previous run left running (they
+    /// can bill). Not TUnit's <c>--fail-fast</c>: that would also stop the nightly run at the first broken contract.
+    /// </summary>
+    public static Task SweepOnceAtStartAsync()
+    {
+        var (email, password) = ConfiguredCredentials();
+        if (email is null || password is null)
+            throw new InvalidOperationException(
+                $"Live tests need the test account's {(email is null ? "e-mail" : "password")}: {CredentialsHelp}.");
+        return StartSweep.Value;
+    }
 
     /// <summary>Stops every running session on the test account. Best effort: logs, never throws.</summary>
     public static async Task EndActiveSessionsAsync(string phase)
@@ -120,12 +132,29 @@ internal static class LiveApi
 
     private sealed class Marker;
 
-    private static (ServiceProvider, ApcoaFlowCredentials) Build()
+    /// <summary>Where the test account's credentials come from, for error messages (never the values).</summary>
+    public const string CredentialsHelp =
+        "set ApcoaFlow:Email and ApcoaFlow:Password in user-secrets (id apcoa-flow-api-tests: dotnet user-secrets set " +
+        "--project src/ApcoaFlowApiClient.Tests \"ApcoaFlow:Email\" …), or the env vars ApcoaFlow__Email / ApcoaFlow__Password " +
+        "(CI: the repository secrets TEST_APCOAFLOW_EMAIL / TEST_APCOAFLOW_PASSWORD)";
+
+    /// <summary>
+    /// The configured e-mail and password, null when missing or blank (an unset GitHub secret arrives as an empty
+    /// string, which would otherwise fail later as a refused sign-in). Read fresh each call; values are never logged.
+    /// </summary>
+    public static (string? Email, string? Password) ConfiguredCredentials()
     {
         var config = new ConfigurationBuilder().AddUserSecrets<Marker>(optional: true).AddEnvironmentVariables().Build();
+        static string? Value(string? v) => string.IsNullOrWhiteSpace(v) ? null : v;
+        return (Value(config["ApcoaFlow:Email"]), Value(config["ApcoaFlow:Password"]));
+    }
+
+    private static (ServiceProvider, ApcoaFlowCredentials) Build()
+    {
+        var (email, password) = ConfiguredCredentials();
         var credentials = new ApcoaFlowCredentials(
-            config["ApcoaFlow:Email"] ?? throw new InvalidOperationException("ApcoaFlow:Email not configured (user-secrets or ApcoaFlow__Email)."),
-            config["ApcoaFlow:Password"] ?? throw new InvalidOperationException("ApcoaFlow:Password not configured (user-secrets or ApcoaFlow__Password)."));
+            email ?? throw new InvalidOperationException($"ApcoaFlow:Email is not configured: {CredentialsHelp}."),
+            password ?? throw new InvalidOperationException($"ApcoaFlow:Password is not configured: {CredentialsHelp}."));
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IApcoaFlowCredentialProvider>(new Static(credentials));

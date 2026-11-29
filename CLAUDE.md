@@ -165,9 +165,12 @@ the latest release.
   there, with the date and how it was observed.
 - **Live tests never run in parallel**: every live test class carries `[NotInParallel(LiveApi.Serial)]`
   (one real account, one rate limit, one running session per plate).
-- Every live test class also has `[Before(HookType.Class)]` → `LiveApi.SweepOnceAtStartAsync()` (ends any
-  session left running — possibly billable — by a crashed previous run; runs once per test run, whichever class
-  starts first) and `[After(HookType.Class)]` → `LiveApi.EndActiveSessionsAsync(…)`. Classes that start
+- Every live test class also has `[Before(HookType.Class)]` → `LiveApi.SweepOnceAtStartAsync()`: first a
+  **preflight** (the test account's e-mail and password are set and not blank — an unset GitHub secret arrives as an
+  empty string; without them every class fails at once with the reason and no API call, so the run ends in seconds;
+  `AccountContractTests.The_test_accounts_email_and_password_are_configured` names it in the report), then the sweep
+  (ends any session left running — possibly billable — by a crashed previous run; runs once per test run, whichever
+  class starts first) and `[After(HookType.Class)]` → `LiveApi.EndActiveSessionsAsync(…)`. Classes that start
   sessions also end them after every test (`[After(Test)]`).
 - Use the account's **first registered vehicle** (`LiveApi.FirstRegisteredCar` — the list starts with the default car);
   never hard-code a plate or id, and don't cache account data between tests (tests must not depend on each other).

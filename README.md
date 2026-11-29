@@ -371,6 +371,8 @@ has one (listed in [`docs/API-NOTES.md`](docs/API-NOTES.md#contracts-guarded-by-
 CI against the latest release, and an issue is opened (or updated) when they fail. They:
 
 - run **one at a time** (never in parallel) — one real account, one rate limit;
+- stop at once when the test account's e-mail or password isn't set (or is empty, as an unset CI secret is): every
+  live test fails within a second with how to set them, and nothing calls the API;
 - focus on **free options**: read-only checks of search, free time in quotes and parking details, plus one free
   session cycle per run on a parking from a saved list of free test parkings (shop parkings free every day for
   their free time), right after a dated quote says 0.00; the run fails when none of them is free, so the list gets
