@@ -137,9 +137,24 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
     weekday can be read with dated quotes; there's no weekday tariff table (only the rules text, local language,
     never parsed). The server doesn't need it: it starts sessions now, and a dated quote for the whole stay already
     covers a change of day (Ostrów, Friday evening, 12 h: 5.00).
-  - **Post-pay quotes may not match the rules** (2026-11-29): Parafia Gdańsk ul. Wawelska 21 (`prepaymentMode:
-    none`) quotes 0.00 for every stay up to 4 h on every day, while its rules say "15 minut za darmo… 3 PLN za każdą
-    następną rozpoczętą godzinę". Unverified (it'd take a paid session); test parkings are pre-pay only.
+  - **A post-pay quote of 0.00 was the real bill; the rules text was wrong** (2026-11-29): Parafia Gdańsk ul.
+    Wawelska 21 (`prepaymentMode: none`) quotes 0.00 for every stay on every day, while its rules say "15 minut za
+    darmo… 3 PLN za każdą następną rozpoczętą godzinę". A real 30-min session (sandbox `postpay-session`, DEF56789,
+    Sunday 19:51–20:21 local) was **billed PLN 0.00** (Cost 0.00, convenience fee 0.00, `paid`, `billed` right at the
+    end). With Czarny Dunajec (quoted 1.00, billed 0.00 after 19 s, 2026-11-27), post-pay bills have so far matched or
+    stayed below the quote. One parking, one run: still no live contract (it'd need a paid start each time).
+  - **Post-pay prices come from the same quote, and other post-pay parkings quote their rules** (2026-11-29, sandbox
+    `investigate-parking`): Katowice ul. Sobieskiego 23 quotes 5.00 up to 1 h, then +6.00 per started hour (11, 17,
+    23 PLN) on every day, exactly as its rules say, and its price rows match (`maxDuration: 1440`); SPP Czarny
+    Dunajec quotes 1.00 for 1 h on weekdays and Saturday at 10:00, 0.00 at 22:00 and on Sunday (a town's paid zone;
+    `maxDuration: 1762` that day, 1440 on 2026-11-27). So Wawelska's 0.00 is that parking's own data, not a post-pay
+    gap. **The web app has no other price source** (Chrome, guard on, Wawelska): details rows, the duration
+    picker's total, "Price details" and the confirm screen all show the same `prices` quote, PLN 0.00. A post-pay
+    quote differs from a pre-pay one only in `requiresPrepayment: false`, `prepaymentMode: "none"`,
+    `prepaymentMethod: null` (`canSelectEndDate: false` and null dates are on pre-pay quotes too); the space details
+    carry no pre/post-pay flag. The app's confirm screen picks its disclaimer from `requiresPrepayment`: pre-pay
+    "…charged… before your parking starts… no refund if you end it early", post-pay only "I agree to be charged the
+    total amount using the selected payment method" [static, app 26.12.1 web; Wawelska on screen].
   - Biedronka Opole on 2026-11-27: 1–90 min PLN 0.00, 91 min 2.00, 4 h 10.00, 24 h 90.00. Ostrów (Friday evening):
     up to 4 h PLN 0.00, 12 h 5.00 (crosses Saturday 06–15).
   - **Promo codes**: `Promocode=<code>` on the quote (and `promoCode` on start/extend). An unknown code is
@@ -178,6 +193,20 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
   sessionCanBeStopped, sessionCanBeExtended, space: {id, name, tariffCode, countryCode, …}, vehicle: {id,
   licensePlate, …}, details: [{title: "Total", subTitle: "0", footer: "PLN"}], extensionType: "flexible", promoCode,
   canApplyPromoCode, paymentFlow: "prePay" | "postPay"}]`; `[]` when none. There is no `GET sessions/{id}` (404).
+  [static, app 26.12.1 web, 2026-11-29] `endDate` may be **null** (a session with no end: plate recognition, or a
+  pay-on-exit parking, below); the tools then tell the user to remember to end it. `extensionType` is one of `none`,
+  `preset`, `flexible`, `flexibleExtensionOnly`; also `paymentAuthorizedAmount` (string, a card hold?) and
+  `requiresPrepayment` — the app reads both but shows neither (its "Pre-auth amount summary" text is never used).
+- **Pay on exit** [static, app 26.12.1 web, 2026-11-29]: `ctaButtonType` is `startCharging`, `startParking`, `none`
+  or **`pay`**. For `pay` the app skips the duration picker ("not supported in pay on exit") and starts a session
+  with no end; its BLIK message says "the amount is charged when you leave". None among ~400 details in our dumps (all
+  `startParking` or `none`), so its start body is unseen. **To do (user, 2026-11-29): support later**; until then
+  the tools answer "this kind of parking isn't supported yet". Needed first: a `pay` parking (scan with the sandbox),
+  then the app's start (`startParking` without `endDate`?), quote (`prices` with `TicketNumber`?) and stop on the wire,
+  driven in Chrome with `guard.js`. Time limit the
+  app shows anywhere: `maxDuration` ("Maximum parking duration in days: N", "Parking time exceeds max minutes for this
+  tariff"). Cost limit: none for sessions started by hand — the only one is the ANPR automatic-payment maximum
+  (`users/settings`, see "Prices").
 - **Extend**: `POST /api/v1/sessions/updateParkingDuration {sessionId, newEnd, paymentMethodId, promoCode}`; the
   same session continues with the new end. A **free** extension answers 200 with an empty body; a **paid** one (pre-pay,
   2026-11-27) answers `200 {"status":"awaitingPayment","pendingId":…,"failureReason":null}` — processed
@@ -188,6 +217,11 @@ Amounts are strings: `"PLN 5.00"` (currency, space, invariant decimal); large am
 - Post-pay sessions stopped after 17–19 s were billed PLN 0.00 although quoted PLN 1.00 and 5.00 (two operators,
   2026-11-27). **Nothing relies on this**: assume there is no grace period — a paid start costs its quote. Pre-pay
   sessions are charged at start and **not refunded** on an early stop.
+- **A post-pay session ends by itself at its planned end** (2026-11-29, Wawelska, sandbox `postpay-session`): it
+  was in `sessions` until 19:20:45 and gone at 19:21:46 (planned 19:21:27 UTC); history then said `billed`, end =
+  the planned end, PLN 0.00, at once. While running: `paymentFlow: "postPay"`, `extensionType: "flexible"`, can be
+  stopped and extended, details "Total 0 PLN", history 404 throughout; `updatedPrice` for +15 min said PLN 0.00. So a
+  post-pay session has a real end like a pre-pay one: it doesn't run on until stopped.
 
 ## History
 
@@ -311,6 +345,8 @@ Behaviours relied on without a live test, because testing them costs money or ca
 | A paid (pre-pay) extension answers `{status: "awaitingPayment", pendingId}` and is charged; the new end shows in `sessions` within seconds (PLN 0.40 start + 0.40 extension = 0.80 billed) | 2026-11-27, Przy Ratuszu Warszawa, through `start_session` + `extend_session` |
 | A pre-pay session stopped early is **not** refunded (stopped after ~30 s, billed the full PLN 1.00) | 2026-11-27, same session |
 | (Observed, not relied on: assume no grace) A post-pay session stopped within seconds was billed PLN 0.00 | 2026-11-27: Czarny Dunajec (19 s, quoted PLN 1.00) and Katowice ul. Sobieskiego 23 (17 s, quoted PLN 5.00) |
-| `sessionsHistory/{id}` of a **running post-pay** session is `404 SessionNotFound` (end_session treats any failed history read after a stop as "cost not available yet") | 2026-11-27, Czarny Dunajec |
+| `sessionsHistory/{id}` of a **running post-pay** session is `404 SessionNotFound` (end_session treats any failed history read after a stop as "cost not available yet") | 2026-11-27, Czarny Dunajec; 2026-11-29 Wawelska, 404 for all 30 min |
+| A post-pay session ends by itself at its planned end and is billed at once (`billed`, end = planned end) | 2026-11-29, Parafia Gdańsk ul. Wawelska 21, 30 min, sandbox `postpay-session` |
+| A post-pay quote of 0.00 is billed 0.00 even where the rules text says the stay costs money | 2026-11-29, Wawelska: 30 min billed PLN 0.00 (rules: 15 min free, then 3 PLN per started hour) |
 | Right after a post-pay stop, `sessionsHistory/{id}` can lack a parseable `totalPrice` for a moment; it then shows the real stop time and `state: billed` | 2026-11-27, Sobieskiego 23 |
 | Biedronka free time is once per 4 h per parking and per car, and shows in the quote | 2026-11-27, Biedronka Żyrardów; per car 2026-11-29 (a second car still free where the first had used it) |

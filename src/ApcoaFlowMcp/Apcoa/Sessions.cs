@@ -63,7 +63,9 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
             return Refused("not_startable", parking.SessionsStartAutomatically
                 ? $"Sessions can't be started at {parking.Name}: it recognises plates and starts and ends sessions by itself " +
                   "when the car enters and leaves (see get_parking_details for its rules and free time)."
-                : $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either).");
+                : parking.CtaButtonType == "pay"
+                    ? $"Sessions can't be started at {parking.Name}: {Text.PayOnExit}. Nothing was started."
+                    : $"Sessions can't be started at {parking.Name} (not in the APCOA Flow app either).");
 
         var card = await Phase("apcoa.payment_method", () => DefaultMethodAsync(parking.Id, ct));
         if (card.Refusal is { } noMethod)
@@ -202,7 +204,8 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         var stretchNote = duration > requested
             ? $" It runs until {At(start.AddMinutes(duration.Value))}: {Text.Duration(duration.Value)} cost the same as the {Text.Duration(requested)} asked for."
             : "";
-        return new SessionResult($"Started: {Describe(runningNow)} ({what}).{stretchNote}", "started",
+        var noEnd = runningNow.EndDate is null ? $" Note: {Text.NoEndReminder}." : "";
+        return new SessionResult($"Started: {Describe(runningNow)} ({what}).{stretchNote}{noEnd}", "started",
             SessionId: runningNow.Id, Cost: cost.Amount, DurationMinutes: duration);
 
         // The longest stay at the same price as the requested one, when longer (verified with a quote); null if none

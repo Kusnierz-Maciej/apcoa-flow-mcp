@@ -54,7 +54,9 @@ It starts its own Chrome with a persistent profile (`~/.cache/chrome-devtools-mc
   writes a script that stores the refresh token the way the app does. Its header has the steps. Check it's the test
   account afterwards (My Vehicles), because the profile keeps the previous sign-in.
 - **Write guard:** `evaluate_script(sourcePath=…/guard.js)` right after sign-in and after **every** navigation or
-  reload. It blocks every non-GET call to the API, so a misclick can't start, stop, extend or pay.
+  reload. It blocks every non-GET call to the API, so a misclick can't start, stop, extend or pay. Use
+  `format=script`: in the default function format the guard still installs but the call reports "fn is not a
+  function" (2026-11-29). Check with `() => window.__guard ? 'on' : 'off'`. In-app hash navigation keeps it.
 - **Clicking:** Flutter web draws on a canvas. Use the `flt-semantics` nodes from `take_snapshot` (Flutter's
   accessibility layer; it may need its hidden "Enable accessibility" button clicked first), or click by coordinates
   from a screenshot. Typing needs real keyboard input (`type_text` / `fill`): setting a DOM input's value isn't seen
@@ -103,6 +105,10 @@ version and build. Cloudflare blocks curl on `app.apcoaflow.com`, so fetch it **
   of about 1 MB, into `tools/recon/work/web/<version>/`.
 - Chrome MCP (likely simpler, not tried yet): load the app, then `get_network_request(responseFilePath=…)` on the
   `main.dart.js` request.
+- Plain `curl -s -o tools/recon/work/web/<ver>/main.dart.js https://app.apcoaflow.com/main.dart.js` worked on
+  2026-11-29 (8.5 MB, build 2080511414): try it first, and check the size and `version.json`.
+- UI texts sit in per-language maps (`"key",A.b("text")`, long ones as `u.<id>` constants); search them for words,
+  then `ctx.py` on the key to find the screen that uses it. A key found only in the maps is never shown.
 
 ```sh
 python3 -I tools/recon/web/endpoints.py tools/recon/work/web/<ver>/main.dart.js > tools/recon/work/web/<ver>/endpoints.json

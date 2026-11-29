@@ -6,6 +6,19 @@ namespace ApcoaFlowMcp.Apcoa;
 /// <summary>How tool results write durations, times and distances.</summary>
 public static class Text
 {
+    /// <summary>
+    /// Said for a session without an end time (<c>sessions</c> <c>endDate: null</c>: plate recognition, or a pay-on-exit
+    /// parking started in the app): nothing ends it, so the user has to.
+    /// </summary>
+    public const string NoEndReminder = "it has no end time and runs until it's ended: remember to end it (end_session) when you leave";
+
+    /// <summary>
+    /// A pay-on-exit parking (<c>ctaButtonType: "pay"</c>; web app 26.12.1, 2026-11-29): the app starts a session there
+    /// with no duration and no end ("the amount is charged when you leave"). Not supported yet (user, 2026-11-29: a
+    /// later to-do, see docs/API-NOTES.md "Pay on exit"), so the tools only say so.
+    /// </summary>
+    public const string PayOnExit = "it's a pay-on-exit parking, and this kind of parking isn't supported yet";
+
     public static string Duration(int minutes) => minutes switch
     {
         < 60 => $"{minutes} min",

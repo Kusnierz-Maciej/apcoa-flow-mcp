@@ -16,6 +16,7 @@ public static class ScenarioRegistry
         new InvestigateParkingScenario(),
         new ParkingPricingScenario(),
         new CountriesScenario(),
+        new PostPaySessionScenario(),
     ];
 
     public static IScenario? Find(string name) =>

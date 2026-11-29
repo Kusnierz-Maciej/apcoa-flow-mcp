@@ -247,9 +247,12 @@ public sealed class ApcoaFlowTools(
         sb.AppendLine("Sessions:");
         var status = string.Join(", ", p.ParkingOverview.Select(o => o.Title).Where(t => !string.IsNullOrWhiteSpace(t)));
         if (status.Length > 0) sb.AppendLine($"  Status: {status}");
-        sb.AppendLine(p.CtaButtonType is null or "startParking" // same rule as the start tools
-            ? "  You start and end a session (start_session / start_free_session, or in the APCOA Flow app)."
-            : "  Sessions can't be started here (not in the APCOA Flow app either).");
+        sb.AppendLine(p.CtaButtonType switch // same rule as the start tools
+        {
+            null or "startParking" => "  You start and end a session (start_session / start_free_session, or in the APCOA Flow app).",
+            "pay" => $"  Sessions: {Text.PayOnExit}.",
+            _ => "  Sessions can't be started here (not in the APCOA Flow app either).",
+        });
         if (p.SessionsStartAutomatically || pin?.ParkingType == "anpr")
             sb.AppendLine("  Plate recognition: sessions start and end automatically when the car enters and leaves.");
         if (p.DefaultLengthOfStayInMinutes is > 0) sb.AppendLine($"  Usual stay: {Text.Duration(p.DefaultLengthOfStayInMinutes.Value)}");
@@ -620,6 +623,8 @@ public sealed class ApcoaFlowTools(
             sb.Append($" until {ParkingTime.At(end, time, s.Space?.Id)}");
             sb.Append(left > TimeSpan.Zero ? $" ({Text.Duration((int)Math.Ceiling(left.TotalMinutes))} left)" : " (overdue)");
         }
+        else
+            sb.Append($" ({Text.NoEndReminder})");
         sb.Append(s.PaymentFlow switch
         {
             "prePay" => ", paid at start",

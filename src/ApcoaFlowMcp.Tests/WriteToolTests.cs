@@ -46,6 +46,35 @@ public class WriteToolTests
     }
 
     [Test]
+    public async Task A_pay_on_exit_parking_is_refused_as_not_supported_yet()
+    {
+        var api = ForStarts(_ => 0m);
+        api.GetSpaceAsync(ParkingId, Arg.Any<IEnumerable<int>?>(), Arg.Any<CancellationToken>()).Returns(new SpaceDetails
+        {
+            Id = ParkingId, Name = ParkingName, CtaButtonType = "pay",
+        });
+
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 60);
+
+        await Assert.That(text).Contains($"Sessions can't be started at {ParkingName}: it's a pay-on-exit parking, and this kind of parking isn't supported yet. Nothing was started.");
+        await NoStart(api);
+    }
+
+    [Test]
+    public async Task A_started_session_without_an_end_time_reminds_the_user_to_end_it()
+    {
+        var api = ForStarts(_ => 0m);
+        var noEnd = FakeApi.StartedSession();
+        noEnd.EndDate = null;
+        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([], [noEnd]);
+
+        var text = await FakeApi.Tools(api).StartSessionAsync(ParkingId, ParkingName, "ABC12345", 30);
+
+        await Assert.That(text).StartsWith("Started:");
+        await Assert.That(text).EndsWith("Note: it has no end time and runs until it's ended: remember to end it (end_session) when you leave.");
+    }
+
+    [Test]
     public async Task Paid_start_first_returns_the_price_and_starts_nothing()
     {
         var api = ForStarts(minutes => minutes <= 60 ? 5m : 7m, prepaymentMode: "none");

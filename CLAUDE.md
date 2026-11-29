@@ -39,7 +39,7 @@ path at the end — read the `.http` files there to analyse the issue.
 
 - Add a new probe by implementing `IScenario` (in `Scenarios/`) and registering it in `ScenarioRegistry`. Each
   scenario carries a WHAT/WHY/FOUND doc header; write findings as **dated** lines (`FOUND (2026-11-27): …`) so it's
-  clear when the API last behaved that way. All read-only so far: `login` (password + refresh grants, e-mail and phone),
+  clear when the API last behaved that way. All read-only except `postpay-session` (below): `login` (password + refresh grants, e-mail and phone),
   `account` (profile, vehicles, payment methods, sessions, history), `find-parkings` (search, bounding box, parking
   details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`),
   `countries` (one parking per country: currency, rules, payment), `free-candidates` (parkings free right now for the
@@ -48,6 +48,10 @@ path at the end — read the `.http` files there to analyse the issue.
   Saturday 10:00, flags post-pay; refreshes the live tests' `FreeTestParkings`), `investigate-parking` (one parking,
   `SANDBOX_PARKING_ID=<id>`: details, rules, price rows, payment methods, quotes now and on each weekday),
   `paid-candidates` (cheap parkings that charge now, quotes only), `expired-token` (~66 min, run in the background).
+  **`postpay-session` WRITES and may cost money**: one real post-pay session at `SANDBOX_PARKING_ID`
+  (`SANDBOX_ALLOW_PAID=yes`, `SANDBOX_PLAN_MINUTES` ≤ 60, optional `SANDBOX_STOP_AFTER_MINUTES`), watched every minute
+  with `PROGRESS` lines and the time left, then the bill. Run it only with the user's OK for that run, after telling
+  them the expected and worst-case cost (see "Safety" below).
 - **When the web app knows a flow we haven't seen**, drive it in the Chrome DevTools MCP: sign in with
   `tools/chrome/login-inject.sh` (manual sign-in there fails on the bot check; the script's header has the steps),
   turn on `guard.js` (blocks writes), capture the calls, then write a sandbox scenario that replays them through

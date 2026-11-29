@@ -111,7 +111,8 @@ Payment: card (Stripe)
 
 A plate-recognition parking (e.g. Lidl Poznań ul. Fabryczna 23) says `Sessions can't be started here …` and
 `Plate recognition: sessions start and end automatically when the car enters and leaves.`; the start tools refuse
-there.
+there. A pay-on-exit parking (`ctaButtonType: "pay"`) says `Sessions: it's a pay-on-exit parking, and this kind of
+parking isn't supported yet.`; the start tools refuse there with the same words.
 
 ## `get_price`
 
@@ -139,6 +140,13 @@ Read-only, idempotent.
 
 ```
 [35da0b7f-4860-4c98-b22e-2121ac0f1b2a] Targowiska Miejskie Ostrów Wlkp. III - ABC12345, from 14:50 until 15:20 (20 min left), paid at start
+```
+
+A session with no end time (plate recognition, or a pay-on-exit parking started in the app) says so instead of the
+end, and so does a start whose session comes back without one (`Started: … Note: it has no end time …`):
+
+```
+[35da0b7f] Katowice ul. Sobieskiego 23 - ABC12345, from 14:50 (it has no end time and runs until it's ended: remember to end it (end_session) when you leave), charged at the end, can't be extended
 ```
 
 With none: `No parking session is running.`
