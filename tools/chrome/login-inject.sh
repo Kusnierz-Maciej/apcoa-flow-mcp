@@ -6,12 +6,14 @@
 #
 #   1. tools/chrome/login-inject.sh                     (OUT_DIR defaults to src/ApcoaFlow.Sandbox/out: gitignored,
 #                                                        and inside the Chrome MCP's workspace root)
-#   2. open https://app.apcoaflow.com/ in the MCP page, evaluate_script(sourcePath=OUT_DIR/inject-token.js) in the
-#      DEFAULT (function) format — format=script only defines the function and returns undefined; it must answer
-#      "injected, token len …"
-#   3. rm OUT_DIR/inject-token.js, navigate_page to https://app.apcoaflow.com/ (the app refreshes the token itself);
-#      check it's the test account (My Vehicles: the test car) — Chrome's profile keeps the previous sign-in otherwise
-#   4. evaluate_script(sourcePath=OUT_DIR/guard.js) to block writes; re-run after every navigation or reload
+#   2. navigate_page to https://app.apcoaflow.com/ with initScript = the contents of tools/chrome/guard.js (the write
+#      guard, on before the app's own start-up requests), then evaluate_script(sourcePath=OUT_DIR/inject-token.js)
+#      in the DEFAULT (function) format — format=script only defines the function and returns undefined; it must
+#      answer "injected, token len …"
+#   3. rm OUT_DIR/inject-token.js, navigate_page to https://app.apcoaflow.com/ again with the same initScript (the app
+#      refreshes the token itself; the guard lets that one POST through); check it's the test account (My Vehicles:
+#      the test car) — Chrome's profile keeps the previous sign-in otherwise
+#   4. pass the guard as initScript on every later full navigation or reload; check with () => window.__guard
 #
 # Signing in by hand in the MCP Chrome fails on the bot check (Cloudflare Turnstile), hence this. Each run signs in
 # again (~7 s). Never copy a refresh token from another browser: it rotates on first use and logs that browser out.
@@ -24,7 +26,6 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-"$here/../../src/ApcoaFlow.Sandbox/out"}
 mkdir -p "$out"
-cp "$here/guard.js" "$out/guard.js"
 if [ -z "$APCOAFLOW_EMAIL" ] || [ -z "$APCOAFLOW_PASSWORD" ]; then
   secrets=$(dotnet user-secrets list --id apcoa-flow-api-tests)
 else

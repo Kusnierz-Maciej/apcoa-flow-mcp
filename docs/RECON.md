@@ -54,10 +54,14 @@ It starts its own Chrome with a persistent profile (`~/.cache/chrome-devtools-mc
   (Cloudflare Turnstile spots the automation). The script signs in headless (password grant, no bot check) and
   writes a script that stores the refresh token the way the app does. Its header has the steps. Check it's the test
   account afterwards (My Vehicles), because the profile keeps the previous sign-in.
-- **Write guard:** `evaluate_script(sourcePath=…/guard.js)` right after sign-in and after **every** navigation or
-  reload. It blocks every non-GET call to the API, so a misclick can't start, stop, extend or pay. Use
-  `format=script`: in the default function format the guard still installs but the call reports "fn is not a
-  function" (2026-11-29). Check with `() => window.__guard ? 'on' : 'off'`. In-app hash navigation keeps it.
+- **Write guard:** `tools/chrome/guard.js`, passed as `navigate_page(initScript=<its contents>)` on **every** full
+  navigation or reload, sign-in included, so it's on before the app's own start-up requests (`evaluate_script` after
+  the load misses them; guidelines L37). It blocks every non-GET request to `*.apcoaflow.com` (the API **and** the
+  app's own origin) and `*.valuespaces.io` (the auth server), so a misclick can't start, stop, extend or pay. The one
+  exception is the token endpoint (`POST auth.prd.nucleus.valuespaces.io/connect/token`): the app refreshes its token
+  on every load. It patches `fetch`, XHR and form submits; **WebSocket messages and `sendBeacon` are not covered** —
+  check the network list for them before clicking anything that could write. Check with
+  `() => window.__guard ? 'on, blocked ' + window.__guard.blocked.length : 'off'`. In-app hash navigation keeps it.
 - **Clicking:** Flutter web draws on a canvas. Use the `flt-semantics` nodes from `take_snapshot` (Flutter's
   accessibility layer; it may need its hidden "Enable accessibility" button clicked first), or click by coordinates
   from a screenshot. Typing needs real keyboard input (`type_text` / `fill`): setting a DOM input's value isn't seen

@@ -55,8 +55,8 @@ path at the end — read the `.http` files there to analyse the issue.
   them the expected and worst-case cost (see "Safety" below).
 - **When the web app knows a flow we haven't seen**, drive it in the Chrome DevTools MCP: sign in with
   `tools/chrome/login-inject.sh` (manual sign-in there fails on the bot check; the script's header has the steps),
-  turn on `guard.js` (blocks writes), capture the calls, then write a sandbox scenario that replays them through
-  the client. The scenario is what we keep.
+  turn on `guard.js` as `navigate_page(initScript=…)` on every load (blocks writes), capture the calls, then write a
+  sandbox scenario that replays them through the client. The scenario is what we keep.
 - **When APCOA changes the API or ships a new app version**, follow [`docs/RECON.md`](docs/RECON.md): which method
   to use when, HAR reading (`tools/recon/web/har.py`; never load a HAR whole), reading the app's code
   (`endpoints.py` on the web build, `extract.sh` on the APK) and diffing against the committed baselines in
