@@ -88,7 +88,7 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   price}], description}], allowedPSPs, hasLengthOfStayPreset, ctaButtonType: "startParking", isMunicipality,
   countryCode, disclaimer, canStartCharging, hasAvailableContracts, hasPrebooking, hasFlexiPermits, …}`. `prices` is
   the readable tariff table: "Up to 1 hour", "Up to 2 hours" (dated: a stay of that length starting now) and "Max day
-  price" (hour 24: the **current day's maximum**, not a dated 24 h stay — see `priceOptions` below). Prices are
+  price" (hour 24: the **most the current UTC day costs** at that day's prices, not a dated 24 h stay — see `priceOptions` below). Prices are
   "<CUR> 0.00" in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP (sandbox `countries`); labels are English
   everywhere, `description` (the operator's rules) is in the local language. A UK parking had no rows at all (quotes
   work). Most non-Polish parkings quote `prepaymentMode: "none"` (charged at the end); `allowedPSPs` vary
@@ -107,10 +107,18 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   methods and billing addresses have one). So the tools never pick the default car for the user: the free time is
   for the account's only car or the plate given; the default car only saves quotes when it's the plate given. `true`/words, `1,2,3`, `1.5` → 400; `0` → empty
   table. Rows come in the asked order, duplicates merged, hours the tariff doesn't sell (the longest) left out; the plain call = hours
-  1, 2, 24, and **hour 24 ("Max day price") is the current day's maximum**, not a dated stay. Labels are display text:
+  1, 2, 24, and **hour 24 ("Max day price") is the most the current UTC day costs**, not a dated stay (so just after
+  local midnight in Europe it still shows the previous local day's). **A day cap counts 24 h from the start**, not a
+  calendar day (2026-11-30, sandbox `day-max`, 30 parkings in PL, NO, SE, DK, AT): capped parkings (Chorzów 30, Tromsø
+  NOK 252, Kraków Fabryczna 52, …) stay at the cap past local and UTC midnight up to 23 h, and the 24 h quote = the cap;
+  uncapped ones (airports, stations, every Biedronka) show 24 × the hourly rate = the 24 h quote. So hour 24 = what a
+  24 h stay from now costs on 26 of 30; not on day-dependent tariffs: daytime street zones add the next morning's paid
+  hours (SPP Czarny Dunajec day max 22.00, 24 h 23.00), night rates (Odense Odinsbrygge 354.20 vs 338.80), weekend-only
+  charging (Ostrów). Labels are display text:
   `TariffTable.Read` maps rows by position. The web app's details screen sends no `priceOptions`; its duration picker
   quotes every change (recon `docs/captures/0011`). Pricing uses hours 1–23 for the free window and the longest stay
-  at the same price (one verifying quote each). The rows for hours 1, 2 and 24 are shown to the user as the server
+  at the same price (one verifying quote each); a run to 23 h is checked for 24 h first (a second quote only when 24 h
+  costs more), never read off hour 24. The rows for hours 1, 2 and 24 are shown to the user as the server
   wrote them (label and price), like the app does. Probes stay within 24 hours (user, 2026-11-28). Across 45 sampled parkings: `parkingOverview` titles "Open" and "AutoPay"
   (plate recognition, `sessionsStartAutomatically: true`); `ctaButtonType: "none"` where sessions can't be started (e.g.
   Lidl Poznań ul. Fabryczna 23: "1.5 h free without starting a session"); season tickets on 18; some pins answer
@@ -340,7 +348,7 @@ Behaviours relied on without a live test, because testing them costs money or ca
 |---|---|
 | An expired access token gets the same `403 Unauthenticated` as no token (needs > 1 h, so not in the nightly run) | 2026-11-27, sandbox `expired-token` |
 | Hours a tariff doesn't sell get no row, and they're the longest asked (`TariffTable.Read` maps n rows to the first n hours). Not live-tested: probing stays within 24 h | 2026-11-28: Chorzów none beyond 720 h; Biedronka answers 1000 h (so not `maxDuration`) |
-| `priceOptions` hour 24 ("Max day price") is the current day's maximum, not a dated 24 h stay; only shown as "day max today", never used for durations (it differs from the quote only on parkings whose days differ, at certain times) | 2026-11-28, Ostrów: 5.00 at 19:07 Saturday while the 1440-min quote was 0.00; 0.00 at 00:04 Saturday (Friday UTC). Probably the UTC day; checks scheduled at 00:37 / 01:37 |
+| `priceOptions` hour 24 ("Max day price") is the most the current **UTC** day costs (a day cap counts 24 h from the start, not a calendar day), not a dated 24 h stay; only shown as "day max today", never used for durations (it differs from the quote only on parkings whose days differ, at certain times) | 2026-11-28, Ostrów: 5.00 at 19:07 Saturday while the 1440-min quote was 0.00; 0.00 at 00:04 Saturday (Friday UTC). **UTC day** confirmed 2026-11-30 00:33 local (Sunday 23:33 UTC): five zones free on Sunday, paid on Monday, all 0.00 (sandbox `parking-pricing` FOUND). 24 h cap: 2026-11-30 09:15, sandbox `day-max`, 30 parkings. Not live-tested: the UTC day shows only in the hour after local midnight, and a capped parking would be a fixed fixture (the saved free parkings have no cap) |
 | A paid post-pay start with a saved card runs at once, no interactive step | 2026-11-27, Czarny Dunajec, stopped after 19 s |
 | A paid pre-pay start with a saved card is pending, then `completed`; the card is charged at start (PLN 1.00, visa, history `status: paid`, `state: billed`) | 2026-11-27, Markinvest Warszawa al. Wilanowska 363 |
 | A paid (pre-pay) extension answers `{status: "awaitingPayment", pendingId}` and is charged; the new end shows in `sessions` within seconds (PLN 0.40 start + 0.40 extension = 0.80 billed) | 2026-11-27, Przy Ratuszu Warszawa, through `start_session` + `extend_session` |

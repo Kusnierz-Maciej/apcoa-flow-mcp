@@ -61,8 +61,9 @@ and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA F
 - **Pay-on-exit** parkings (barrier car parks, so far only in Great Britain) aren't supported: the start tools
   refuse them (see [`docs/PAY-ON-EXIT-FINDINGS.md`](docs/PAY-ON-EXIT-FINDINGS.md)). A running session with no end
   time is listed with a reminder to end it.
-- **Same price, longer stay** looks at most 23 h ahead (the parking's hourly prices end there); longer stays are
-  still quoted exactly.
+- **Same price, longer stay** looks at most a day ahead: the parking's hourly prices end at 23 h, and a run that
+  reaches them is checked for a full 24 h with a quote (a day cap counts 24 h from the start); longer stays are still
+  quoted exactly.
 - Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,
   permits/passes/season tickets, receipts or invoices.
 

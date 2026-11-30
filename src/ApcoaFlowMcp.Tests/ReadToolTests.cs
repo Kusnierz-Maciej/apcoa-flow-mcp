@@ -395,15 +395,60 @@ public class ReadToolTests
     }
 
     [Test]
-    public async Task Free_window_is_at_least_23_h_when_the_curve_and_the_quote_say_so()
+    public async Task Free_window_is_at_least_a_day_when_the_curve_is_free_to_its_end_and_a_24_h_quote_is_free()
     {
         var api = FakeApi.Create();
         FakeApi.Quotes(api, _ => 0m);
 
-        // Hour 24 is the day maximum, not a dated stay, so the curve ends at 23 h.
+        // Hour 24 is the day maximum, not a dated stay (5.00 here), so the curve ends at 23 h; a full day is priced by
+        // a quote, never read off the day maximum (2026-11-30: a day cap counts 24 h from the start).
         var window = await new Pricing(api, new FakeApi.FixedTime(FakeApi.Now)).FreeWindowAsync(Curve("p", "p", [0m], dayMax: 5m), FakeApi.VehicleId, default);
 
+        await Assert.That(window).IsEqualTo(new Pricing.FreeWindow(24 * 60, AtLeast: true));
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Same_price_reaches_a_full_day_on_a_day_cap_and_falls_back_to_23_h_when_24_h_costs_more()
+    {
+        // Chorzów-like: 30 PLN cap from 8 h, flat to the curve's last mark (23 h).
+        var capped = Curve("p", "p", [3m, 7m, 11m, 15m, 19m, 23m, 27m, 30m], dayMax: 30m);
+        var thirty = Money.Parse("PLN 30.00");
+
+        // A day cap counts 24 h from the start (2026-11-30): the 24 h quote costs the same — one quote.
+        var api = FakeApi.Create();
+        FakeApi.Quotes(api, minutes => 30m);
+        await Assert.That(await new Pricing(api, new FakeApi.FixedTime(FakeApi.Now)).LongestAtSamePriceAsync(capped, FakeApi.VehicleId, 8 * 60, thirty, default))
+            .IsEqualTo(24 * 60);
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(1);
+
+        // A daytime street zone: the next morning's paid hour falls before 24 h, so 23 h — a second quote.
+        api = FakeApi.Create();
+        FakeApi.Quotes(api, minutes => minutes <= 23 * 60 ? 30m : 31m);
+        await Assert.That(await new Pricing(api, new FakeApi.FixedTime(FakeApi.Now)).LongestAtSamePriceAsync(capped, FakeApi.VehicleId, 8 * 60, thirty, default))
+            .IsEqualTo(23 * 60);
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(2);
+
+        // A run that ends before the curve does is checked as before: one quote, no full day.
+        api = FakeApi.Create();
+        FakeApi.Quotes(api, minutes => minutes <= 10 * 60 ? 30m : 34m);
+        await Assert.That(await new Pricing(api, new FakeApi.FixedTime(FakeApi.Now)).LongestAtSamePriceAsync(
+                Curve("p", "p", [3m, 7m, 11m, 15m, 19m, 23m, 27m, 30m, 30m, 30m, 34m]), FakeApi.VehicleId, 8 * 60, thirty, default))
+            .IsEqualTo(10 * 60);
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Free_window_is_at_least_23_h_when_the_curve_is_free_to_its_end_but_a_full_day_is_not()
+    {
+        // A daytime street zone free tonight: the next morning's paid hour falls between 23 h and 24 h.
+        var api = FakeApi.Create();
+        FakeApi.Quotes(api, minutes => minutes <= 23 * 60 ? 0m : 1m);
+
+        var window = await new Pricing(api, new FakeApi.FixedTime(FakeApi.Now)).FreeWindowAsync(Curve("p", "p", [0m]), FakeApi.VehicleId, default);
+
         await Assert.That(window).IsEqualTo(new Pricing.FreeWindow(23 * 60, AtLeast: true));
+        await Assert.That(api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IApcoaFlowApi.GetPriceAsync))).IsEqualTo(2);
     }
 
     [Test]

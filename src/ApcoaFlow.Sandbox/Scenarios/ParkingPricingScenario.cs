@@ -23,6 +23,15 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// for that stay (Chorzów 23/25/30/48 h = 30/34/54/60, the quote for 24 h 1 min = 34). Hour 24 = "Max day price" =
 /// the CURRENT DAY's maximum, not a dated 24 h stay: Ostrów Saturday 19:07 → 5.00 while 23 h, 25 h and the 1440-min
 /// quote are 0.00; Saturday 00:08 local (Friday 23:08 UTC) → 0.00, so the day is probably the UTC day.
+/// FOUND (2026-11-30): the day is the UTC day. At Monday 00:33 local (Sunday 23:33 UTC) five Polish zones free on
+/// Sunday and paid on Monday (SPP Turek, SPP Tuchola, both SPP Czarny Dunajec zones, Fabryczna City Kraków; Monday 10:00
+/// quoted &gt; 0) all read "Max day price" 0.00 — Sunday's cap; the local day (Monday) or the next 24 h would be &gt; 0.
+/// The X-Timezone-Offset header doesn't move the day (2026-11-29, offsets 60, 0, ±600, −720). So from local midnight to
+/// 01:00 (CET) / 02:00 (CEST) the row still shows the previous local day's cap.
+/// FOUND (2026-11-30, sandbox day-max, 30 parkings): a day cap counts 24 h from the start, not a calendar day (capped
+/// parkings stay at the cap past local and UTC midnight to 23 h; the 24 h quote = the cap). Hour 24 = the most a UTC day
+/// costs at that day's prices: = the 24 h quote on 26 of 30; not on day-dependent tariffs (daytime street zones, night
+/// rates, Saturday-only Ostrów).
 /// FOUND (2026-11-29, correcting "not plate-specific" above): right after a free session at Biedronka Inowrocław its
 /// "Up to 1 hour" row went 0.00 → 3.00, like the quote; with a second car added as the default it was 0.00 again while
 /// the first car's quote stayed 3.00 — the rows are the account's default car's prices. Sandbox investigate-parking.

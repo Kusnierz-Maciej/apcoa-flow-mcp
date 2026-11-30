@@ -10,8 +10,11 @@ namespace ApcoaFlowMcp.Apcoa;
 /// and hours the tariff doesn't sell (the longest) are left out. So a row's hour comes from its <b>position</b>. Row
 /// labels ("Up to 2 hours", "Max day price") are display text and are never read.</item>
 /// <item>Every hour except 24 is the dated price of a stay of up to that many hours starting now (= the quote).</item>
-/// <item>Hour 24 is the "Max day price": the current day's maximum, not a dated 24 h stay (Ostrów on a Saturday evening:
-/// 5.00 while a 24 h stay quotes 0.00). It is kept apart as <see cref="Curve.DayMax"/>.</item>
+/// <item>Hour 24 is the "Max day price": the most the current UTC day costs, not a dated 24 h stay (Ostrów on a Saturday
+/// evening: 5.00 while a 24 h stay quotes 0.00; 2026-11-30, just after local midnight it still showed Sunday's cap).
+/// Usually it's what 24 h from now costs (a day cap counts 24 h from the start), but not on day-dependent tariffs, so
+/// it isn't used for durations: the curve ends at 23 h, and a full day is priced by a quote (<see cref="ToCheck"/>;
+/// 2026-11-30, sandbox day-max). It is kept apart as <see cref="Curve.DayMax"/>.</item>
 /// </list>
 /// The rows carry no plate but are the account's default car's prices (a shop's free time it has used shows as paid;
 /// 2026-11-29, a second car), so a deduction from them gets one verifying quote for the car being parked.
@@ -33,7 +36,7 @@ public static class TariffTable
     private static readonly int[] ShownHours = [1, 2, DayMaxHour];
 
     /// <summary>
-    /// The dated marks (hours 1–23, shortest first), the current day's maximum when known, and the rows the app shows
+    /// The dated marks (hours 1–23, shortest first), the most the current UTC day costs when known, and the rows the app shows
     /// (hours 1, 2, 24) exactly as the server wrote them — to show to the user as-is, never to compute from.
     /// </summary>
     public sealed record Curve(List<Mark> Marks, Money? DayMax, List<Row> Shown)
@@ -77,6 +80,22 @@ public static class TariffTable
         }
         return Curve.None;
     }
+
+    /// <summary>The curve's last dated mark: 23 h (hour 24 is the day maximum, not a dated stay).</summary>
+    public const int LastCurveMinutes = 23 * 60;
+
+    /// <summary>
+    /// A full day, 24 h: past the curve, so only a quote prices it. A day cap counts 24 h from the start, not a calendar
+    /// day (2026-11-30, sandbox day-max): a price that holds to 23 h usually holds to 24 h — not always (daytime street
+    /// zones add the next morning's paid hours).
+    /// </summary>
+    public const int FullDayMinutes = 24 * 60;
+
+    /// <summary>
+    /// The stay lengths to check with quotes, longest first, for a run that reaches <paramref name="longest"/> minutes on
+    /// the curve: a run to the curve's end (23 h) may hold to a full day, so 24 h is tried first, then 23 h.
+    /// </summary>
+    public static int[] ToCheck(int longest) => longest == LastCurveMinutes ? [FullDayMinutes, LastCurveMinutes] : [longest];
 
     /// <summary>
     /// The longest mark at or beyond <paramref name="minutes"/> that costs <paramref name="price"/>, with every mark in

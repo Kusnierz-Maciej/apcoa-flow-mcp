@@ -77,7 +77,8 @@ public sealed class ApcoaFlowTools(
                  "Returns one line per parking: \"[parkingId] name - distance - address (code …)\"; the first 5 also get a " +
                  "short summary: the free time for the car, then the prices as the APCOA Flow app shows them (e.g. \"free up to 1 h " +
                  "30 min for ABC12345 · Up to 1 hour PLN 0.00 · Up to 2 hours PLN 2.00 · Max day price PLN 90.00\"; \"Max day " +
-                 "price\" is the current day's maximum, not the price of a 24 h stay: get_price prices any stay). A shop's free " +
+                 "price\" is the price for the whole day (UTC day) — usually what 24 h from now costs, but use get_price for an " +
+                 "exact stay). A shop's free " +
                  "time is per car, so it needs the car: the account's only car, else pass licensePlate (\"paid now for " +
                  "ABC12345\" when that car has used it).")]
     public Task<string> FindParkingsAsync(
@@ -213,10 +214,11 @@ public sealed class ApcoaFlowTools(
     [Description("Everything about one parking: name and location code, location (address, coordinates, whether it has " +
                  "an outline on the map), status, how sessions work there (started in the app, or automatically by plate " +
                  "recognition), the longest and the usual stay, the pricing (the price rows as the APCOA Flow app shows them — " +
-                 "\"Max day price\" is the current day's maximum, not a 24 h stay — the hour-by-hour price of a stay starting " +
-                 "now, and the operator's rules), and amenities (EV charging, season tickets, pre-booking, payment). The free " +
-                 "time and the hour-by-hour prices are for one car (a shop's free time is per car): the account's only car, " +
-                 "else pass licensePlate. For the price of a specific stay use get_price.")]
+                 "\"Max day price\" is the price for the whole day (UTC day), usually what 24 h from now costs — the " +
+                 "hour-by-hour price of a stay starting now, and the operator's rules), and amenities (EV charging, season " +
+                 "tickets, pre-booking, payment). The free time and the hour-by-hour prices are for one car (a shop's free time " +
+                 "is per car): the account's only car, else pass licensePlate. The hour-by-hour prices are exact for a stay of " +
+                 "up to 23 h starting now; use get_price for a longer stay or a later start.")]
     public Task<string> GetParkingDetailsAsync(
         [Description("Parking id (from find_parkings)")] string parkingId,
         [Description("One of the account's vehicles (see get_vehicles): the free time and hour-by-hour prices are for this car. Optional when the account has one car.")] string? licensePlate = null,

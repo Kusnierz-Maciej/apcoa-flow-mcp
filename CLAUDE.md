@@ -41,7 +41,8 @@ path at the end — read the `.http` files there to analyse the issue.
   scenario carries a WHAT/WHY/FOUND doc header; write findings as **dated** lines (`FOUND (2026-11-27): …`) so it's
   clear when the API last behaved that way. All read-only except `postpay-session` (below): `login` (password + refresh grants, e-mail and phone),
   `account` (profile, vehicles, payment methods, sessions, history), `find-parkings` (search, bounding box, parking
-  details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`),
+  details, outlines), `quotes` (prices, free window), `parking-pricing` (the hourly price curve via `priceOptions`), `day-max` (the curve vs "Max day price" vs a 24 h
+  quote, local/UTC midnight marked; `SANDBOX_QUERIES`),
   `countries` (one parking per country: currency, rules, payment), `free-candidates` (parkings free right now for the
   test car, and for how long), `free-time-candidates` (scans PL parkings by name — `SANDBOX_NAME_REGEX`, default shops,
   shopping centres, churches, cemeteries — for free time now and at next week's Monday 03:25 / Wednesday 14:00 /

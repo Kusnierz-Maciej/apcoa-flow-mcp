@@ -305,7 +305,8 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         // Same price, longer: guess from the tariff, then check with a quote (no searching). The session is priced by
         // its whole length from its start, so read the parking's hourly prices as "a stay of N hours" and take the
         // longest length that costs the same as the requested one (e.g. up to a day cap); else the next full hour of
-        // the session (per-started-hour tariffs). At most two quotes; the first one that costs the same wins.
+        // the session (per-started-hour tariffs). A run to the curve's end (23 h) tries a full day first (a day cap
+        // counts 24 h from the start). At most three quotes; the first one that costs the same wins.
         (int Minutes, DateTimeOffset End)? stretch = null;
         try
         {
@@ -315,7 +316,7 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
                 var candidates = new List<int>();
                 if (curve.Marks.FirstOrDefault(m => m.Minutes >= requestedLength) is { Minutes: > 0 } atRequested
                     && TariffTable.LongestAtPrice(curve.Marks, requestedLength, atRequested.Price) is { } longestLength)
-                    candidates.Add(EndTime.MinutesFrom(oldEnd, session.StartDate.AddMinutes(longestLength)));
+                    candidates.AddRange(TariffTable.ToCheck(longestLength).Select(length => EndTime.MinutesFrom(oldEnd, session.StartDate.AddMinutes(length))));
                 var hours = Math.Ceiling(requestedLength / 60.0 - 1e-9);
                 candidates.Add(EndTime.MinutesFrom(oldEnd, session.StartDate.AddHours(hours)));
                 foreach (var candidate in candidates.Where(c => c > minutes).Distinct().OrderDescending())

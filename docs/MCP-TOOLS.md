@@ -49,8 +49,10 @@ Find parkings by name or text and/or near a position. Read-only, idempotent.
 - **The first 5 results get a short summary** from the parking's hourly prices (one details call each): the free time
   for one car (the account's only car, or `licensePlate`), then the price rows exactly as the APCOA Flow app shows
   them (they are one car's prices — the API's default car's — so a shop's free time it has used shows as paid;
-  "Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the current
-  day's maximum, not the price of a 24 h stay: `get_price` gives that).
+  "Up to 1 hour", "Up to 2 hours", "Max day price" — the server writes these labels; "Max day price" is the price
+  for the whole day (UTC day: just after local midnight it's still yesterday's) — usually what 24 h from now costs (a
+  day cap counts 24 h from the start), but not where prices depend on the day (daytime-only street zones, night rates,
+  weekend charging): use `get_price` for an exact stay).
 
 Near a position (summaries left out here):
 
@@ -84,8 +86,8 @@ account has one car).
   as the operator writes them. For the car (the account's only car, or `licensePlate`): when the parking's prices are
   that car's (the API's default car), what a stay starting now costs hour by hour for the next day, labelled with its
   plate; for another car, its free time right now (one or two quotes: "For XYZ123 right now: free for up to 1 h 30
-  min" or "no free time; 1 h costs …"). Several cars and no plate: a note asking for one. For any other stay, use
-  `get_price`.
+  min" or "no free time; 1 h costs …"). Several cars and no plate: a note asking for one. The hour-by-hour prices are
+  exact for a stay of up to 23 h starting now; for a longer stay, a later start or another car, use `get_price`.
 - **Amenities**: EV charging, season tickets, pre-booking, flexi permits, municipal parking; payment providers
   (Stripe; in Norway also Vipps and Nets).
 
@@ -186,7 +188,8 @@ starts and extensions work with any default method (its id is sent, as the app d
 one-time free period). The **free window** and the **longest stay at the same price** are read off the parking's
 own price curve (its details asked with `priceOptions` 1–24: one row per hour, in that order, each the price of a stay
 of up to N hours starting now; hour 24 is the day maximum and isn't used for durations) and verified with one quote for
-the vehicle — never searched for. Row labels are display text and are never read. A concrete stay (any length, also
+the vehicle — never searched for. A run that reaches the curve's end (23 h) is checked for a full day first (a day cap
+counts 24 h from the start), then 23 h: a second quote only when 24 h costs more. Row labels are display text and are never read. A concrete stay (any length, also
 across days) is always priced by a quote, as in the APCOA Flow app. The curve has whole hours, so within the last free hour the parking's
 preselected duration decides (shop parkings: their free window, e.g. Biedronka's 90 min → "free for up to 1 h 30
 min"); without one it says "free for at least N h". If the curve shows no free time for the vehicle, the stay is only
@@ -217,7 +220,8 @@ without a position, or a history entry whose parking can't be found. (The APCOA 
 **Same price, longer stay** (every mode — minutes, `until`, free and paid starts, extensions): a free stay runs to the
 end of the free window; a paid start to the longest stay at the same price from the parking's hourly prices; an
 extension to the longest end at the same price, from the same hourly prices read as the session's whole length since
-its start (e.g. Chorzów, 30 PLN from 8 h: an extension at 8 h runs to 23 h at no extra cost), else the next full hour
+its start (e.g. Chorzów, 30 PLN from 8 h: an extension at 8 h runs to 24 h at no extra cost — the cap counts 24 h from the start;
+the hourly prices end at 23 h, so the full day is checked with a quote first, then 23 h), else the next full hour
 of the session. Each is checked with one quote first, announced in the
 quote ("…so the session will run until 16:00") and reported in the result ("It runs until 16:00: 1 h cost the same as
 the 15 min asked for.").
