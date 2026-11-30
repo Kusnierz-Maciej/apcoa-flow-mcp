@@ -195,8 +195,10 @@ the latest release.
   skipped with a log line, not a warning. **None free fails the test**: update the list. Keep it
   long (many parkings, several towns) so back-to-back runs never run out. Read-only tests that need a real parking
   (location-code search, distance, price rows) take one from the list too (`AnyAsync`, random): no fixed parking.
-- **Warnings**: `LiveApi.Warn` shows in the run details even when the test passes (a `::warning::` annotation, a
-  line in the job summary, stderr locally; TUnit hides a passing test's output). Used when a saved parking was
+- **Warnings**: `LiveApi.Warn` shows in the run details even when the test passes. TUnit hides a passing test's
+  output, so it doesn't print `::warning`: it appends to the `LIVE_API_WARNINGS` file, which the nightly workflow
+  turns into annotations after the run, plus a line in the job summary (and stderr, seen only on failure or with
+  `--output Detailed`). Used when a saved parking was
   renamed, is gone, can't be started any more, isn't free without a reason, or none is free — update
   `FreeTestParkings` when they appear.
 - **Countries on the map**: `CountriesByZone` in `Live/FreeOptionsContractTests.cs` lists the countries with parkings

@@ -1,3 +1,4 @@
+using System.Text;
 using ApcoaFlowApiClient.Api;
 using ApcoaFlowApiClient.Auth;
 using ApcoaFlowApiClient.Http;
@@ -73,20 +74,31 @@ internal static class LiveApi
         })).Total;
 
     /// <summary>
-    /// A warning that shows in the run details even when the test passes (TUnit hides a passing test's output): a
-    /// GitHub Actions <c>::warning::</c> annotation, a line in the job summary (<c>$GITHUB_STEP_SUMMARY</c>, when set)
-    /// and a line on stderr for local runs.
+    /// A warning that shows in the run details even when the test passes: a line in the <c>LIVE_API_WARNINGS</c>
+    /// file (the nightly workflow turns each line into a GitHub annotation after the run), a line in the job summary
+    /// (<c>$GITHUB_STEP_SUMMARY</c>) and a line on stderr. Both files only when their variable is set, best effort.
     /// </summary>
+    /// <remarks>
+    /// TUnit keeps a passing test's console output to itself, so a <c>::warning</c> line printed here never reaches
+    /// the GitHub log, and the stderr line shows only when the test fails or with <c>--output Detailed</c>. Files are
+    /// written directly, so they are not affected.
+    /// </remarks>
     public static void Warn(string message)
     {
-        var oneLine = message.Replace('\r', ' ').Replace('\n', ' ');
-        Console.WriteLine($"::warning title=Live API test::{oneLine}");
+        var oneLine = message.ReplaceLineEndings(" ");
         Console.Error.WriteLine($"[live] WARNING: {oneLine}");
-        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
-        {
-            try { File.AppendAllText(summary, $"- ⚠️ {oneLine}{Environment.NewLine}"); }
-            catch (IOException) { /* best effort: never fail a test over its warning */ }
-        }
+        AppendBestEffort(Environment.GetEnvironmentVariable("LIVE_API_WARNINGS"), oneLine);
+        AppendBestEffort(Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"), $"- ⚠️ {oneLine}");
+    }
+
+    // No BOM: these files are read line by line (annotations) or rendered as Markdown (the job summary).
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private static void AppendBestEffort(string? path, string line)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        try { File.AppendAllText(path, line + Environment.NewLine, Utf8NoBom); }
+        catch (IOException) { /* best effort: never fail a test over its warning */ }
     }
 
     private static readonly Lazy<Task> StartSweep = new(() => EndActiveSessionsAsync("start-of-run"));
