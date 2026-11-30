@@ -2,7 +2,8 @@
 
 How to learn the unofficial API when APCOA changes it: a new app version, a new endpoint, a flow we haven't seen, or
 a whole new API (the 2.0 port to "Nucleus", 2026-11). This is the playbook from that port, condensed. The research
-repo it came from (`~/GitPersonal/apcoa-nucleus-recon`) is archived; its raw captures stay there.
+repo it came from (`~/GitPersonal/apcoa-nucleus-recon`) is archived for recon: its raw captures stay there, and until
+the 2.0 release it also holds the port plan and the 2.0 skill draft.
 
 What the API does is in [API-NOTES.md](API-NOTES.md). This file is about **how to find out**. The workflow stays
 the same as in `CLAUDE.md`: probe → dated finding in API-NOTES → code → live contract test. **The sandbox scenario is
@@ -98,15 +99,15 @@ order: `n` (the number `show` takes), `ep` (path with ids as `{id}`), `status`, 
 ### Web build (`main.dart.js`)
 
 The whole web app is one dart2js file (8.5 MB for 26.12.1, build 2080511414). `version.json` next to it gives the
-version and build. Cloudflare blocks curl on `app.apcoaflow.com`, so fetch it **inside a logged-in tab**:
+version and build. Plain `curl` sometimes works and sometimes Cloudflare blocks it; you can always fall back to
+fetching it **inside a logged-in tab** of the Chrome MCP:
 
+- Try first: `curl -s -o tools/recon/work/web/<ver>/main.dart.js https://app.apcoaflow.com/main.dart.js` (worked on
+  2026-11-29: 8.5 MB, build 2080511414; blocked on 2026-11-27). Check the size and `version.json`.
+- Fallback, Chrome MCP: load the app, then `get_network_request(responseFilePath=…)` on the `main.dart.js` request.
 - Safari (the way it was done on 2026-11-27): Develop ▸ "Allow JavaScript from Apple Events", then
   `tools/recon/safari/sjs.sh '<js>'`: fetch `/main.dart.js` into a window variable, then read it back in slices
   of about 1 MB, into `tools/recon/work/web/<version>/`.
-- Chrome MCP (likely simpler, not tried yet): load the app, then `get_network_request(responseFilePath=…)` on the
-  `main.dart.js` request.
-- Plain `curl -s -o tools/recon/work/web/<ver>/main.dart.js https://app.apcoaflow.com/main.dart.js` worked on
-  2026-11-29 (8.5 MB, build 2080511414): try it first, and check the size and `version.json`.
 - UI texts sit in per-language maps (`"key",A.b("text")`, long ones as `u.<id>` constants); search them for words,
   then `ctx.py` on the key to find the screen that uses it. A key found only in the maps is never shown.
 
@@ -182,8 +183,8 @@ decisions and milestones, contract tests before the release, and newest-first ha
 
 ## Free test parkings
 
-Write tests start only on a saved `FreeTestParkings` parking with a dated 0.00 quote ("Test parkings" in API-NOTES).
-When a live run warns that a saved one changed or none was free, run
+Tests that start sessions use only a saved `FreeTestParkings` parking with a dated 0.00 quote ("Test parkings" in
+API-NOTES). When a live run warns that a saved one changed or none was free, run
 `dotnet run --project src/ApcoaFlow.Sandbox -- free-time-candidates`. It scans the Polish parkings by name (shops,
 shopping centres, churches, cemeteries; `SANDBOX_NAME_REGEX`), quotes the ones a session can be started on, and
 checks the free ones at next week's Monday 03:25 (the nightly run), Wednesday 14:00 and Saturday 10:00. Save only

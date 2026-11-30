@@ -16,7 +16,7 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// docs/API-NOTES.md). When Ostrów stops being free, or every Biedronka's free time is used up, this finds the next
 /// candidate. Ported from the recon repo's area scan (enumerate_spaces.py + scan_quotes.py, 2026-11-27), kept small:
 /// probe like a user, not a load test (≈ 30 parkings, one quote each, more only for the free ones).
-/// FOUND (2026-11-27, recon scan of all 525 PL spaces): 72 show "Up to 1 hour" = 0.00, almost all Biedronka (1.5 h,
+/// FOUND (2026-11-27, recon scan of all 525 PL parkings): 72 show "Up to 1 hour" = 0.00, almost all Biedronka (1.5 h,
 /// once per 4 h per parking); also Lidl Augustów (1.5 h), Piaseczno ul. Powstańców Warszawy 11cd (1.5 h), Parafia
 /// Gdańsk ul. Wawelska 21 (15 min); Ostrów Wlkp. III is free all day except Saturday 06–15.
 /// FOUND (2026-11-28, Saturday 23:36 Europe/Warsaw, first run): 20 parkings quoted, 13 free now. ≥ 24 h: Ostrów Wlkp.

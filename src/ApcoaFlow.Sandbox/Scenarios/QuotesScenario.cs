@@ -10,7 +10,7 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 
 /// <summary>
 /// WHAT: price quotes for the first registered vehicle (read-only, nothing starts): a duration ladder on the test
-/// space Ostrów and on a Biedronka (free window, minimum charge, whether <c>maxDuration</c> is minutes or seconds),
+/// parking Ostrów and on a Biedronka (free window, minimum charge, whether <c>maxDuration</c> is minutes or seconds),
 /// both ids that <c>search</c> returned for the same Biedronka, one quote with a made-up promo code, the duration
 /// presets (with a timeout: it hung once) and the account's benefits.
 /// WHY: the start tools decide "free" from the quote, find the free window from it, and may take a promo code.
@@ -18,7 +18,7 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// Biedronka Opole 1–90 min PLN 0.00, 91 min PLN 2.00, 2 h 2.00, 4 h 10.00, 24 h 90.00 (= defaultLengthOfStay 90 and
 /// its tariff text "1,5 h free, once per 4 h"); 30 days quotes PLN 2,698.00 (thousands separator!), 31 days still
 /// quotes, so maxDuration 43200 is minutes and the quote doesn't enforce it. Both Jelenia Góra ids (with / without a
-/// search position) are real spaces with identical details and both quote. A made-up promo code is ignored
+/// search position) are real parkings with identical details and both quote. A made-up promo code is ignored
 /// silently (promocode=null, same price). Presets: no answer within 20 s (again). Benefits: []. Quotes list a
 /// "Convenience fee" line (PLN 0.00 here).
 /// </summary>
@@ -62,7 +62,7 @@ public sealed class QuotesScenario : IScenario
         async Task Space(string spaceId)
         {
             var s = await api.GetSpaceAsync(spaceId, ct: ct);
-            run.Log($"space '{s.Name}' code={s.TariffCode} maxDuration={s.MaxDuration} defaultStay={s.DefaultLengthOfStayInMinutes} min; " +
+            run.Log($"parking '{s.Name}' code={s.TariffCode} maxDuration={s.MaxDuration} defaultStay={s.DefaultLengthOfStayInMinutes} min; " +
                     $"tariff: {string.Join(" | ", s.Prices.Select(p => $"{p.SectionName}: {string.Join(", ", p.Prices.Select(i => $"{i.Label} {i.Price}"))} — {p.Description}"))}");
         }
 

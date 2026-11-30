@@ -14,8 +14,10 @@ using ApcoaFlow.Sandbox.Scenarios;
 // exchange (full headers + body, request and response) plus run.log and meta.txt.
 //
 // SAFETY: starting / extending / stopping sessions can be BILLABLE. Keep casual probing read-only.
-// Write only on a space with a dated PLN 0.00 quote (docs/API-NOTES.md "Test parkings": Ostrów outside
-// Sat 06–15, a Biedronka inside its free window), and only with the user's OK.
+// Write only on a parking from FreeTestParkings (src/ApcoaFlowApiClient.Tests/Live/FreeTestParkings.cs; docs/API-NOTES.md
+// "Test parkings") right after a dated PLN 0.00 quote for the test car, and only with the user's OK. The one paid
+// exception is the postpay-session scenario (SANDBOX_ALLOW_PAID=yes): the user's OK for each run, after the expected
+// and worst-case cost.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 var scenarioName = args.FirstOrDefault();

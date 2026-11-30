@@ -9,7 +9,7 @@ using Refit;
 namespace ApcoaFlow.Sandbox.Scenarios;
 
 /// <summary>
-/// WHAT: everything read-only about one parking (<c>SANDBOX_PARKING_ID</c>, the API's space id): details plain and with
+/// WHAT: everything read-only about one parking (<c>SANDBOX_PARKING_ID</c>, the API's id): details plain and with
 /// price rows for hours 1–6 and 24 (rows, rules text), its payment methods, dated quotes for the test car from 15 min to
 /// 4 h starting now, and 1-hour quotes starting on each day of next week at 10:00 and 22:00 in the parking's time zone
 /// (does a quote honour a future start date, so weekday prices can be read?). Nothing starts.

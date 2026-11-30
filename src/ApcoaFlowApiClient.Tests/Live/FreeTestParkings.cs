@@ -15,7 +15,7 @@ namespace ApcoaFlowApiClient.Tests.Live;
 /// </summary>
 internal static class FreeTestParkings
 {
-    /// <param name="Id">The API's space id.</param>
+    /// <param name="Id">The parking's id (the API's <c>spaceId</c>).</param>
     /// <param name="Name">The parking's name when it was saved (a rename is a warning).</param>
     /// <param name="FreeMinutes">How long it was free when saved: a shop's free window (it comes back after a cooldown
     /// once used), or the longest stay checked (1440) for parkings free all day.</param>

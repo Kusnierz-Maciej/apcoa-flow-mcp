@@ -86,9 +86,9 @@ public class AccountContractTests
     public async Task The_test_account_has_two_cars_one_default_listed_first()
     {
         // Live tests need two cars (README, "Live tests"). "isDefault" is set when a car is added (vehicles/create); no
-        // app call changes it later (app 26.12.1), so users can't choose it and the tools never pick it for them. a shop's free time is per car and the price rows are the
-        // default car's prices — only a second car shows that. The list starts with the default car (2026-11-29), which
-        // is the car FirstRegisteredCar gives the other tests.
+        // app call changes it later (app 26.12.1), so users can't choose it and the tools never pick it for them. A
+        // shop's free time is per car and the price rows are the default car's prices — only a second car shows that.
+        // The list starts with the default car (2026-11-29), which is the car FirstRegisteredCar gives the other tests.
         var vehicles = await LiveApi.Api.GetVehiclesAsync();
 
         await Assert.That(vehicles.Count).IsGreaterThanOrEqualTo(2).Because("add a second car to the test account in the APCOA Flow app");

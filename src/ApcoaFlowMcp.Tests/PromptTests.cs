@@ -58,7 +58,10 @@ public class PromptTests
             await Assert.That(text).DoesNotContain("start_session ");
         }
         await Assert.That(ApcoaFlowPrompts.ParkFreeHere("ABC12345")).Contains("\"ABC12345\"");
-        await Assert.That(ApcoaFlowPrompts.ParkFreeHere()).Contains("[default]");
+        // Without a plate: the account's only vehicle, else ask — never the API's default car (users can't choose it,
+        // 2026-11-29).
+        await Assert.That(ApcoaFlowPrompts.ParkFreeHere()).Contains("if the account has one vehicle, use it; otherwise ask me which plate");
+        await Assert.That(ApcoaFlowPrompts.ParkFreeHere()).DoesNotContain("[default]");
     }
 
     [Test]

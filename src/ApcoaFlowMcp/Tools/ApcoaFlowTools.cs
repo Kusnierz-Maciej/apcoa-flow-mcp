@@ -31,6 +31,10 @@ public sealed class ApcoaFlowTools(
         "The parking's name exactly as find_parkings shows it. Shown in the permission prompt so the user can confirm " +
         "the right parking; not sent to the API.";
 
+    private const string OptionalParkingNameDescription =
+        "The parking's name as find_parkings shows it. Shown in the permission prompt so the user sees which parking; " +
+        "not sent to the API. Optional.";
+
     private const string ConfirmedCostDescription =
         "For a PAID stay: the exact amount from this tool's previous answer (in the parking's currency, as quoted), after " +
         "the user agreed to it. Omit on the first call; a free stay never needs it.";
@@ -213,19 +217,21 @@ public sealed class ApcoaFlowTools(
     [McpServerTool(Name = "get_parking_details", Title = "Get parking details", ReadOnly = true, Idempotent = true)]
     [Description("Everything about one parking: name and location code, location (address, coordinates, whether it has " +
                  "an outline on the map), status, how sessions work there (started in the app, or automatically by plate " +
-                 "recognition), the longest and the usual stay, the pricing (the price rows as the APCOA Flow app shows them — " +
-                 "\"Max day price\" is the price for the whole day (UTC day), usually what 24 h from now costs — the " +
-                 "hour-by-hour price of a stay starting now, and the operator's rules), and amenities (EV charging, season " +
-                 "tickets, pre-booking, payment). The free time and the hour-by-hour prices are for one car (a shop's free time " +
+                 "recognition), the longest and the usual stay, the pricing (the price rows as the APCOA Flow app shows them, " +
+                 "the hour-by-hour price of a stay starting now, and the operator's rules), and amenities (EV charging, season " +
+                 "tickets, pre-booking, payment). \"Max day price\" is the price for the whole day (UTC day), usually what " +
+                 "24 h from now costs. The free time and the hour-by-hour prices are for one car (a shop's free time " +
                  "is per car): the account's only car, else pass licensePlate. The hour-by-hour prices are exact for a stay of " +
                  "up to 23 h starting now; use get_price for a longer stay or a later start.")]
     public Task<string> GetParkingDetailsAsync(
         [Description("Parking id (from find_parkings)")] string parkingId,
         [Description("One of the account's vehicles (see get_vehicles): the free time and hour-by-hour prices are for this car. Optional when the account has one car.")] string? licensePlate = null,
+        [Description(OptionalParkingNameDescription)] string? parkingName = null,
         CancellationToken ct = default)
         => ToolErrors.GuardAsync("get_parking_details", logger, async () =>
     {
         using var _ = logger.BeginScope("{Tool}", "get_parking_details");
+        if (!string.IsNullOrWhiteSpace(parkingName)) ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ParkingName, parkingName);
         var p = await pricing.DetailsWithCurveAsync(parkingId.Trim(), ct);
         var pin = await finder.PinAsync(p.Id, p.Coordinates, ct);
         var car = await CarForPricesAsync(licensePlate, ct);
@@ -309,10 +315,12 @@ public sealed class ApcoaFlowTools(
         [Description(LicensePlateDescription)] string licensePlate,
         [Description("Length of the stay in minutes.")] int? durationMinutes = null,
         [Description(EndTime.ParameterDescription)] string? until = null,
+        [Description(OptionalParkingNameDescription)] string? parkingName = null,
         CancellationToken ct = default)
         => ToolErrors.GuardAsync("get_price", logger, async () =>
     {
         using var _ = logger.BeginScope("{Tool}", "get_price");
+        if (!string.IsNullOrWhiteSpace(parkingName)) ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ParkingName, parkingName);
         ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.ParkingId, parkingId);
         if (Until(durationMinutes, until, required: true) is { } pairError)
         {
@@ -454,7 +462,7 @@ public sealed class ApcoaFlowTools(
                  "Free (as APCOA quotes it, free time included) → starts at once. Paid → the first call only returns the " +
                  "price; after the user agrees, call again with the same durationMinutes (or until) and confirmedCost. " +
                  "A stay always runs to the longest one at the same price (the whole free time; per started hour, the full " +
-                 "hour): the quote and the result say so — tell the user. Paid stays " +
+                 "hour; a day cap, up to 24 h): the quote and the result say so — tell the user. Paid stays " +
                  "are charged to the account's default saved card. Always confirm the " +
                  "parking and plate with the user first.")]
     public Task<string> StartSessionAsync(
@@ -522,7 +530,7 @@ public sealed class ApcoaFlowTools(
         [Description("The session's parking name as get_active_sessions shows it. Shown in the permission prompt; not sent to the API.")] string parkingName,
         [Description("How many minutes to add.")] int? minutes = null,
         [Description(ConfirmedCostDescription)] decimal? confirmedCost = null,
-        [Description("Instead of minutes: the new end of the session, in the parking's local time — \"18:00\" (the next 18:00) or \"2026-12-05 18:00\". Give one of the two.")] string? until = null,
+        [Description("Instead of minutes: the new end of the session, in the parking's local time — \"18:00\" (the next 18:00) or \"2026-12-05 18:00\". Give one of the two, not both.")] string? until = null,
         CancellationToken ct = default)
         => RunAsync("extend_session", parkingName, minutes, until, end =>
             sessions.ExtendAsync(sessionId, minutes ?? 0, confirmedCost, ct, end), confirmedCost, untilRequired: true);
@@ -545,7 +553,7 @@ public sealed class ApcoaFlowTools(
 
     /// <summary>
     /// Why the minutes / <c>until</c> pair can't be used (both given, or neither when <paramref name="required"/>); null
-    /// if fine. The time itself is read later, in the parking's time zone.
+    /// when they're fine. The time itself is read later, in the parking's time zone.
     /// </summary>
     private static string? Until(int? minutes, string? until, bool required = false)
     {

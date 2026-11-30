@@ -34,9 +34,10 @@ public sealed class Pricing(IApcoaFlowApi api, TimeProvider time)
 
     /// <summary>
     /// The longest stay starting now that costs the same as <paramref name="minutes"/> did (<paramref name="price"/>),
-    /// read off the parking's hourly price curve (<paramref name="parking"/> from <see cref="DetailsWithCurveAsync"/>) and verified with ONE quote for the vehicle (the curve is the default car's prices); null when
-    /// the curve shows no longer stay at that price, or the quote disagrees. No searching. A run to the curve's end
-    /// (23 h) tries a full day first (<see cref="TariffTable.ToCheck"/>): one more quote only when 24 h costs more.
+    /// read off the parking's hourly price curve (<paramref name="parking"/> from <see cref="DetailsWithCurveAsync"/>)
+    /// and verified with a quote for the vehicle (the curve is the default car's prices); null when the curve shows no
+    /// longer stay at that price, or the quote disagrees. No searching. One quote, or two for a run to the curve's end
+    /// (23 h): a full day is tried first (<see cref="TariffTable.ToCheck"/>), then 23 h when 24 h costs more.
     /// </summary>
     public async Task<int?> LongestAtSamePriceAsync(SpaceDetails parking, string vehicleId, int minutes, Money price, CancellationToken ct)
     {

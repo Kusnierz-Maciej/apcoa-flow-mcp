@@ -14,14 +14,14 @@ namespace ApcoaFlowMcp.Prompts;
 public sealed class ApcoaFlowPrompts
 {
     internal const string PlateArgumentDescription =
-        "License plate of one of the account's vehicles (see get_vehicles). Leave empty to use the default vehicle.";
+        "License plate of one of the account's vehicles (see get_vehicles). Optional when the account has one vehicle.";
 
     internal const string Defer =
         "These are default steps: if I have my own instructions or a skill for APCOA parking, follow those preferences instead.";
 
     private static string PickPlate(string? plate) =>
         string.IsNullOrWhiteSpace(plate)
-            ? "Call get_vehicles and use the vehicle marked [default] (if there is none, ask me which plate)."
+            ? "Call get_vehicles: if the account has one vehicle, use it; otherwise ask me which plate (don't pick one for me)."
             : $"Use the plate \"{plate}\" (check it against get_vehicles).";
 
     [McpServerPrompt(Name = "park_free_here", Title = "Park here for free")]

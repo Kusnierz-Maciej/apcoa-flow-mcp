@@ -24,8 +24,8 @@ A **parking** is the place; a **session** is parking there.
 | `extend_session` | Make a running session longer (to the longest end at the same price, e.g. up to a day cap); same price confirmation. |
 | `end_session` | End a running session and report the final cost. |
 
-Tools that act on a parking or session id also take the parking's name (`parkingName`). It isn't sent to APCOA — it
-makes the client's permission prompt show *which* parking. Paid sessions are only ever charged to the account's
+Tools that take a parking or session id also take the parking's name (`parkingName`; optional on `get_price` and
+`get_parking_details`). It isn't sent to APCOA — it makes the client's permission prompt show *which* parking. Paid sessions are only ever charged to the account's
 **default** payment method, and only when that's a saved card (a known limitation: no 3-D Secure, Apple Pay or
 payment pages).
 
@@ -58,8 +58,8 @@ and [`docs/API-NOTES.md`](docs/API-NOTES.md) for notes on the underlying APCOA F
 - **Sign-in** with e-mail + password needs the e-mail to be verified in the APCOA Flow app.
 - **Pre-pay** parkings charge at start and don't refund an early stop.
 - **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
-- **Pay-on-exit** parkings (barrier car parks, so far only in Great Britain) aren't supported: the start tools
-  refuse them (see [`docs/PAY-ON-EXIT-FINDINGS.md`](docs/PAY-ON-EXIT-FINDINGS.md)). A running session with no end
+- **Pay-on-exit** parkings (barrier car parks: the session has no end time and you pay for the stay when you leave)
+  aren't supported: the start tools refuse them (see [`docs/PAY-ON-EXIT-FINDINGS.md`](docs/PAY-ON-EXIT-FINDINGS.md)). A running session with no end
   time is listed with a reminder to end it.
 - **Same price, longer stay** looks at most a day ahead: the parking's hourly prices end at 23 h, and a run that
   reaches them is checked for a full 24 h with a quote (a day cap counts 24 h from the start); longer stays are still
@@ -315,17 +315,17 @@ Set in the compose file (or `.env` for secrets) using the `Section__Key` convent
 | `Logging__LogLevel__ModelContextProtocol` | `Information` | Each MCP method handled (timing, client name) and every tool result (`IsError`). |
 | `Logging__Console__…` | `simple`, single-line, scopes on | Console format; the Synology compose sets it explicitly for `docker logs`. |
 
-## Session settings
+### Current location
 
 - **ApcoaFlow__CurrentLocationRadiusMeters** — default search radius for the current-location tools (a tool may
   override it per call).
 
-## Prompts
+### Prompts
 
 - **Prompts__Enabled** — `true` (default) advertises the MCP prompts above and their argument completions;
   `false` removes them.
 
-## Rate limit
+### Rate limit
 
 Every call to APCOA (login and token refresh included) goes through one client-side token bucket, so the server
 never hammers the backend. Calls over the limit wait rather than fail.

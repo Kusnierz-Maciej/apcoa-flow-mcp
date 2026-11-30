@@ -76,7 +76,7 @@ By name, in another country:
 ## `get_parking_details`
 
 Everything about one parking. Read-only, idempotent. Inputs: `parkingId`, `licensePlate?` (optional when the
-account has one car).
+account has one car), `parkingName?` (shown in the permission prompt only).
 
 - **Location**: address, coordinates, whether it has an outline on the map (distances are then measured to its edge).
 - **Sessions**: status ("Open", "AutoPay"), whether you start sessions (in this server or the app) or the parking
@@ -120,8 +120,8 @@ started here with these tools.` and the start tools refuse there (pay on exit: [
 
 The price of a stay starting now, for one of the account's vehicles, as APCOA quotes it: free time the parking gives
 (e.g. a shop's free 1.5 h once per 4 h) is already included. When the stay can be free, also how long. Read-only,
-idempotent. Inputs: `parkingId`, `licensePlate` (spaces and case don't matter), and either `durationMinutes` or
-`until` (see below).
+idempotent. Inputs: `parkingId`, `licensePlate` (spaces and case don't matter), either `durationMinutes` or
+`until` (see below), and `parkingName?` (shown in the permission prompt only).
 
 ```
 Biedronka Opole ul. Ozimska 48, ABC12345, 2 h from now: 2.00 PLN (charged at start).
@@ -189,16 +189,16 @@ one-time free period). The **free window** and the **longest stay at the same pr
 own price curve (its details asked with `priceOptions` 1–24: one row per hour, in that order, each the price of a stay
 of up to N hours starting now; hour 24 is the day maximum and isn't used for durations) and verified with one quote for
 the vehicle — never searched for. A run that reaches the curve's end (23 h) is checked for a full day first (a day cap
-counts 24 h from the start), then 23 h: a second quote only when 24 h costs more. Row labels are display text and are never read. A concrete stay (any length, also
-across days) is always priced by a quote, as in the APCOA Flow app. The curve has whole hours, so within the last free hour the parking's
-preselected duration decides (shop parkings: their free window, e.g. Biedronka's 90 min → "free for up to 1 h 30
-min"); without one it says "free for at least N h". If the curve shows no free time for the vehicle, the stay is only
-known to be free right now; a free start without a duration then uses the parking's usual duration (or 60 min) and
-still starts only if that quote is 0.00.
+counts 24 h from the start), then 23 h: a second quote only when 24 h costs more. Row labels are display text and are
+never read. A concrete stay (any length, also across days) is always priced by a quote, as in the APCOA Flow app. The
+curve has whole hours, so within the last free hour the parking's preselected duration decides (shop parkings: their
+free window, e.g. Biedronka's 90 min → "free for up to 1 h 30 min"); without one it says "free for at least N h". If
+the curve shows no free time for the vehicle, the stay is only known to be free right now; a free start without a
+duration then uses the parking's usual duration (or 60 min) and still starts only if that quote is 0.00.
 
 | Tool | Inputs | Does |
 |---|---|---|
-| `start_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?`, `confirmedCost?` | Free → starts at once. Paid → the first call returns the price and starts nothing; call again with the same `durationMinutes` (or `until`) and the exact `confirmedCost` (the quoted amount, in the parking's currency) after the user agrees. **No cost limit**: the user confirms every paid stay. **Same price, longer stay:** when a longer stay costs the same (read off the parking's hourly prices, checked with one quote — e.g. PLN 0.40 per started hour: 15 min → the full hour), the session runs that long; the quote says so ("so the session will run until …") and the result reports it. Without a duration: the whole free window when free, else the parking's usual duration (60 min if it has none). |
+| `start_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?`, `confirmedCost?` | Free → starts at once. Paid → the first call returns the price and starts nothing; call again with the same `durationMinutes` (or `until`) and the exact `confirmedCost` (the quoted amount, in the parking's currency) after the user agrees. **No cost limit**: the user confirms every paid stay. **Same price, longer stay:** when a longer stay costs the same (read off the parking's hourly prices, checked with one quote — e.g. PLN 0.40 per started hour: 15 min → the full hour), the session runs that long; the quote says so ("so the session will run until about …") and the result reports it. Without a duration: the whole free window when free, else the parking's usual duration (60 min if it has none). |
 | `start_free_session` | `parkingId`, `parkingName`, `licensePlate`, `durationMinutes?` or `until?` | Only if free for the whole stay; never charges. Without a duration: the whole free window. |
 | `start_session_here` / `start_free_session_here` | `latitude`, `longitude`, `licensePlate`, `durationMinutes?` or `until?`, (`confirmedCost?`), `radiusMeters?` | The same at the nearest parking within the radius (default `ApcoaFlow__CurrentLocationRadiusMeters`, 300 m), measured to its outline when it has one. If the position is inside exactly one outline, that one. If two parkings are within **30 m** of each other in distance (GPS can't tell them apart), nothing starts and both are listed. |
 | `extend_session` | `sessionId`, `parkingName`, `minutes` or `until` (the new end), `confirmedCost?` | Quotes the extension (stretched to the longest end at the same price: from the hourly prices, else the next full hour); free → extends at once, paid → price first, then with `confirmedCost` (the same call the APCOA app makes: `updatedPrice`). A paid extension answers "awaiting payment" with a pending id, which is followed like a paid start's (a failed payment is reported). Reports "Extended" only once the end has moved past the old one and reached the new one (it waits up to ~20 s; an extension APCOA processes later is reported as accepted, not to be repeated). |
@@ -220,11 +220,10 @@ without a position, or a history entry whose parking can't be found. (The APCOA 
 **Same price, longer stay** (every mode — minutes, `until`, free and paid starts, extensions): a free stay runs to the
 end of the free window; a paid start to the longest stay at the same price from the parking's hourly prices; an
 extension to the longest end at the same price, from the same hourly prices read as the session's whole length since
-its start (e.g. Chorzów, 30 PLN from 8 h: an extension at 8 h runs to 24 h at no extra cost — the cap counts 24 h from the start;
-the hourly prices end at 23 h, so the full day is checked with a quote first, then 23 h), else the next full hour
-of the session. Each is checked with one quote first, announced in the
-quote ("…so the session will run until 16:00") and reported in the result ("It runs until 16:00: 1 h cost the same as
-the 15 min asked for.").
+its start (e.g. Chorzów, 30 PLN from 8 h: an extension at 8 h runs to 24 h at no extra cost — the cap counts 24 h from
+the start; the hourly prices end at 23 h, so the full day is checked with a quote first, then 23 h), else the next full
+hour of the session. Each is checked with a quote first, announced in the quote ("…so the session will run until about
+16:00") and reported in the result ("It runs until 16:00: 1 h cost the same as the 15 min asked for.").
 
 Refusals are normal results (not errors): a parking where sessions can't be started (plate recognition), unknown plate, a running session for that plate (it's named, with its
 id), not free, over the free window, price changed since the quote, default payment method not
