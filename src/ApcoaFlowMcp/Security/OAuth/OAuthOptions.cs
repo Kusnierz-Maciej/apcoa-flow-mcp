@@ -15,9 +15,17 @@ public sealed class OAuthOptions
 
     /// <summary>Refresh token (rotated on every refresh): how long a client may stay idle before signing in again. Default 365 days.</summary>
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(365);
+
+    /// <summary>
+    /// How long a refresh token still works after it was rotated, so a client that lost the answer (or refreshed twice
+    /// at once) isn't signed out. Later reuse ends the session. Default 30 seconds.
+    /// </summary>
+    public TimeSpan RefreshTokenReuseGrace { get; set; } = TimeSpan.FromSeconds(30);
 }
 
-/// <summary>All lifetimes positive; code ≤ 10 min (it only bridges a redirect); access ≤ refresh.</summary>
+/// <summary>
+/// All lifetimes positive; code ≤ 10 min (it only bridges a redirect); access ≤ refresh; reuse grace 0–5 min.
+/// </summary>
 public sealed class OAuthOptionsValidator : IValidateOptions<OAuthOptions>
 {
     public ValidateOptionsResult Validate(string? name, OAuthOptions o)
@@ -31,6 +39,8 @@ public sealed class OAuthOptionsValidator : IValidateOptions<OAuthOptions>
             failures.Add($"OAuth:RefreshTokenLifetime must be greater than 0 (got {o.RefreshTokenLifetime}).");
         else if (o.AccessTokenLifetime > o.RefreshTokenLifetime)
             failures.Add("OAuth:AccessTokenLifetime must not be longer than OAuth:RefreshTokenLifetime.");
+        if (o.RefreshTokenReuseGrace < TimeSpan.Zero || o.RefreshTokenReuseGrace > TimeSpan.FromMinutes(5))
+            failures.Add($"OAuth:RefreshTokenReuseGrace must be between 0 and 00:05:00 (got {o.RefreshTokenReuseGrace}).");
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 }

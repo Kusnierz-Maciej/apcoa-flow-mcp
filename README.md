@@ -93,6 +93,14 @@ The three auth methods:
    refresh token 365 days — the refresh lifetime is how long a client may stay idle before signing in
    again): `OAuth__AuthorizationCodeLifetime` (≤ 10 minutes), `OAuth__AccessTokenLifetime`,
    `OAuth__RefreshTokenLifetime` (≥ the access lifetime).
+   - **Where a sign-in may go:** any `https://` address, or `http://localhost`, `127.0.0.1` or `[::1]` on any port
+     (local apps). The sign-in page shows the host and the full callback URL: check that it's the app you're
+     connecting (claude.ai: `https://claude.ai/api/mcp/auth_callback`) before typing your password. Nothing to
+     configure.
+   - **Single use:** an authorization code works once, and each refresh replaces the refresh token. Using an old one
+     again ends that session and you sign in again; a 30-second grace (`OAuth__RefreshTokenReuseGrace`) covers clients
+     that lost the answer. This record is kept in memory: a restart keeps sessions working, but forgets which tokens
+     were used or ended, so to end access for good remove the API key and restart.
 2. **`X-Api-Key` + `Authorization: Basic`** *(HTTP, legacy)* — for clients that support custom headers. The
    `X-Api-Key` must match a configured key; the `Basic` header carries `base64(email:password)`. Still
    supported, but prefer OAuth: with headers your APCOA password sits in the client's config in plain text.
@@ -304,6 +312,7 @@ Set in the compose file (or `.env` for secrets) using the `Section__Key` convent
 | `Security__TokenSecret` | — | Required (secret). ≥ 32 chars, stable; secures OAuth tokens. |
 | `Security__RequireMcpApiKey` | `true` | `false` drops the API-key gate (APCOA email + password still required). |
 | `OAuth__AuthorizationCodeLifetime` / `__AccessTokenLifetime` / `__RefreshTokenLifetime` | `00:01:00` / `01:00:00` / `365.00:00:00` | Code: how long the client has to swap the one-time code it gets after a successful sign-in for tokens (done automatically within a second; the sign-in form itself has no time limit). Access: lifetime of the token sent on every call (renewed silently). Refresh: how long a client may stay idle before signing in again. |
+| `OAuth__RefreshTokenReuseGrace` | `00:00:30` | How long a refresh token still works after it was replaced (lost answer, parallel refresh); later reuse ends the session. `00:00:00` = strictly single use, at most `00:05:00`. |
 | `ApcoaFlow__CurrentLocationRadiusMeters` | `300` | Default search radius for the current-location tools. |
 | `ApcoaFlow__Email` / `ApcoaFlow__Password` | — | stdio mode only (required there). |
 | `Prompts__Enabled` | `true` | `false` removes the MCP prompts (and their completions). |

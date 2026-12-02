@@ -101,6 +101,7 @@ builder.Services.AddOptions<OAuthOptions>()
     .Bind(builder.Configuration.GetSection(OAuthOptions.Section))
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<OAuthOptions>, OAuthOptionsValidator>();
+builder.Services.AddSingleton<TokenFamilyStore>();
 
 // Token encryption derives its key deterministically from Security:TokenSecret — nothing is
 // persisted to disk, so tokens survive restarts/replicas and the secret alone controls validity.
@@ -145,7 +146,7 @@ app.UseStaticFiles();
 app.MapOAuthEndpoints();
 
 app.UseWhen(
-    ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
+    ctx => ctx.Request.Path.StartsWithSegments(OAuthEndpoints.McpPath),
     branch =>
     {
         // Names the request span after its MCP message ("POST /mcp [tools/call get_vehicles]"); outermost, so the
@@ -155,7 +156,7 @@ app.UseWhen(
         branch.UseMiddleware<UserScopeMiddleware>();
     });
 
-app.MapMcp("/mcp");
+app.MapMcp(OAuthEndpoints.McpPath);
 
 app.Logger.LogInformation("ApcoaFlowMcp v{Version} starting",
     typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "unknown");

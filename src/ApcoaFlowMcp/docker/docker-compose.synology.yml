@@ -27,6 +27,9 @@ services:
       #- OAuth__AuthorizationCodeLifetime=00:01:00
       #- OAuth__AccessTokenLifetime=01:00:00
       #- OAuth__RefreshTokenLifetime=365.00:00:00
+      # How long a refresh token still works after it was rotated (lost answer, parallel refresh). Later reuse ends
+      # that session. 00:00:00 = strictly single use.
+      #- OAuth__RefreshTokenReuseGrace=00:00:30
 
       # Logging — human-readable single-line console (good for `docker logs` on the NAS).
       - Logging__LogLevel__Default=Information

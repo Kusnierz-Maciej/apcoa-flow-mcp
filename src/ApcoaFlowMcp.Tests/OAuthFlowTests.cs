@@ -30,7 +30,7 @@ public class OAuthFlowTests
     private const string Redirect = "http://localhost:9/callback";
 
     private static WebApplicationFactory<Program> Server(string apiKey = "key-a", bool requireKey = true,
-        string? accessLifetime = null) =>
+        string? accessLifetime = null, TimeProvider? time = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
             web.UseSetting("Security:AllowedApiKeys:0", apiKey);
@@ -39,6 +39,7 @@ public class OAuthFlowTests
             if (accessLifetime is not null) web.UseSetting("OAuth:AccessTokenLifetime", accessLifetime);
             web.ConfigureTestServices(services =>
             {
+                if (time is not null) services.AddSingleton(time);
                 var validator = Substitute.For<IApcoaFlowLoginValidator>();
                 validator.ValidateAsync(Arg.Any<ApcoaFlowCredentials>(), Arg.Any<CancellationToken>())
                     .Returns(ci => ci.ArgAt<ApcoaFlowCredentials>(0) == new ApcoaFlowCredentials(Email, Password)
@@ -299,5 +300,204 @@ public class OAuthFlowTests
         var tokens = await Json(await ExchangeAsync(http, await SignInAsync(http, challenge), verifier));
 
         await Assert.That(tokens.GetProperty("expires_in").GetInt32()).IsEqualTo(30);
+    }
+
+    private const string ClaudeCallback = "https://claude.ai/api/mcp/auth_callback";
+
+    private static string AuthorizeUrl(string redirect, string challenge) =>
+        $"/authorize?response_type=code&client_id=x&redirect_uri={Uri.EscapeDataString(redirect)}&code_challenge={challenge}&code_challenge_method=S256";
+
+    private static Task<HttpResponseMessage> RegisterAsync(HttpClient http, string json) =>
+        http.PostAsync("/register", new StringContent(json, Encoding.UTF8, "application/json"));
+
+    [Test]
+    [Arguments("http://evil.example/cb")]
+    [Arguments("javascript:alert(1)//")]
+    [Arguments("https://claude.ai@evil.example/cb")]
+    [Arguments("http://localhost@evil.example/cb")]
+    public async Task UnsafeRedirectUri_IsRefused_AtRegister_Form_AndSubmit(string redirect)
+    {
+        await using var server = Server();
+        var http = Client(server);
+        var (_, challenge) = NewPkce();
+
+        var registration = await RegisterAsync(http, JsonSerializer.Serialize(new { redirect_uris = new[] { redirect } }));
+        await Assert.That(registration.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That((await Json(registration)).GetProperty("error").GetString()).IsEqualTo("invalid_redirect_uri");
+
+        var page = await http.GetAsync(AuthorizeUrl(redirect, challenge));
+        await Assert.That(page.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(await page.Content.ReadAsStringAsync()).DoesNotContain("<form");
+
+        // Correct credentials must not yield a code either, on both submit paths.
+        var form = SignInForm(challenge, Password);
+        form["redirect_uri"] = redirect;
+        var plain = await PostForm(http, "/authorize", form);
+        await Assert.That(plain.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(plain.Headers.Location).IsNull();
+        var background = await PostFormAsJson(http, form);
+        await Assert.That(background.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That((await Json(background)).TryGetProperty("redirect", out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task Register_KeepsOnlyAllowedRedirectUris_AndNeedsOne()
+    {
+        await using var server = Server();
+        var http = Client(server);
+
+        var mixed = await RegisterAsync(http, $$"""{"redirect_uris":["javascript:alert(1)","{{ClaudeCallback}}","{{Redirect}}"]}""");
+        await Assert.That(mixed.StatusCode).IsEqualTo(HttpStatusCode.Created);
+        var kept = (await Json(mixed)).GetProperty("redirect_uris").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        await Assert.That(string.Join(" ", kept)).IsEqualTo($"{ClaudeCallback} {Redirect}");
+
+        await Assert.That((await RegisterAsync(http, "{}")).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That((await RegisterAsync(http, """{"redirect_uris":null}""")).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task HttpsAndLoopback_AreAllowed_AndTheCallbackUrlIsShownOnTheForm()
+    {
+        await using var server = Server();
+        var http = Client(server);
+        var (_, challenge) = NewPkce();
+
+        var claude = await (await http.GetAsync(AuthorizeUrl(ClaudeCallback, challenge))).Content.ReadAsStringAsync();
+        await Assert.That(claude).Contains("<strong>claude.ai</strong>");
+        await Assert.That(claude).Contains($"callback URL {ClaudeCallback}");
+        await Assert.That(claude).DoesNotContain("app on this computer");
+        var other = await (await http.GetAsync(AuthorizeUrl("https://other.example/cb", challenge))).Content.ReadAsStringAsync();
+        await Assert.That(other).Contains("<strong>other.example</strong>");
+        var loopback = await (await http.GetAsync(AuthorizeUrl("http://localhost:3118/callback", challenge))).Content.ReadAsStringAsync();
+        await Assert.That(loopback).Contains("app on this computer: <strong>localhost:3118</strong> (callback URL http://localhost:3118/callback)");
+    }
+
+    [Test]
+    public async Task ResourceMetadata_NamesTheMcpUrl_AtBothPaths_AndTheChallengePointsThere()
+    {
+        await using var server = Server();
+        var http = Client(server);
+
+        foreach (var path in new[] { "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp" })
+        {
+            var doc = await Json(await http.GetAsync(path));
+            await Assert.That(doc.GetProperty("resource").GetString()).IsEqualTo("http://localhost/mcp");
+            await Assert.That(doc.GetProperty("authorization_servers")[0].GetString()).IsEqualTo("http://localhost");
+        }
+
+        // Before sign-in: no error code (RFC 6750 §3.1). Rejected token: invalid_token.
+        var bare = await http.PostAsync("/mcp", new StringContent("{}", Encoding.UTF8, "application/json"));
+        await Assert.That(bare.Headers.WwwAuthenticate.ToString())
+            .IsEqualTo("Bearer resource_metadata=\"http://localhost/.well-known/oauth-protected-resource/mcp\"");
+        var rejected = await PostMcpAsync(http, "not-a-token");
+        await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(rejected.Headers.WwwAuthenticate.ToString())
+            .IsEqualTo("Bearer error=\"invalid_token\", resource_metadata=\"http://localhost/.well-known/oauth-protected-resource/mcp\"");
+    }
+
+    private static Task<HttpResponseMessage> PostMcpAsync(HttpClient http, string token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return http.SendAsync(request);
+    }
+
+    [Test]
+    public async Task TokenEndpoint_BadRequests_AreInvalidRequest_AndNothingIsCached()
+    {
+        await using var server = Server();
+        var http = Client(server);
+        var (verifier, challenge) = NewPkce();
+
+        async Task Expect(HttpResponseMessage response, string error)
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+            await Assert.That((await Json(response)).GetProperty("error").GetString()).IsEqualTo(error);
+            await Assert.That(response.Headers.CacheControl?.NoStore).IsTrue();
+        }
+
+        await Expect(await http.PostAsync("/token", new StringContent("{}", Encoding.UTF8, "application/json")), "invalid_request");
+        await Expect(await PostForm(http, "/token", new() { ["code"] = "x" }), "invalid_request");
+        await Expect(await PostForm(http, "/token", new() { ["grant_type"] = "password" }), "unsupported_grant_type");
+        await Expect(await RefreshAsync(http, "garbage"), "invalid_grant");
+
+        var ok = await ExchangeAsync(http, await SignInAsync(http, challenge), verifier);
+        await Assert.That(ok.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(ok.Headers.CacheControl?.NoStore).IsTrue();
+    }
+
+    [Test]
+    public async Task UsedCode_IsRefused_AndEndsTheSession()
+    {
+        await using var server = Server();
+        var http = Client(server);
+        var (verifier, challenge) = NewPkce();
+        var code = await SignInAsync(http, challenge);
+        var tokens = await Json(await ExchangeAsync(http, code, verifier));
+
+        // Without the verifier a seen code can't end anyone's session.
+        await Assert.That((await ExchangeAsync(http, code, verifier + "x")).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(await CallGetVehiclesAsync(http, tokens.GetProperty("access_token").GetString()!)).Contains(FakeApi.LicensePlate);
+
+        var again = await ExchangeAsync(http, code, verifier);
+        await Assert.That((await Json(again)).GetProperty("error").GetString()).IsEqualTo("invalid_grant");
+        await Assert.That((await PostMcpAsync(http, tokens.GetProperty("access_token").GetString()!)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That((await RefreshAsync(http, tokens.GetProperty("refresh_token").GetString()!)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task UsedRefreshToken_WorksWithinGrace_ThenEndsTheSession_ButNotOthers()
+    {
+        var time = new ManualTime();
+        await using var server = Server(time: time);
+        var http = Client(server);
+
+        async Task<JsonElement> NewSession()
+        {
+            var (verifier, challenge) = NewPkce();
+            return await Json(await ExchangeAsync(http, await SignInAsync(http, challenge), verifier));
+        }
+
+        var first = (await NewSession()).GetProperty("refresh_token").GetString()!;
+        var otherSession = (await NewSession()).GetProperty("refresh_token").GetString()!;
+
+        var rotated = await Json(await RefreshAsync(http, first));
+        var second = rotated.GetProperty("refresh_token").GetString()!;
+        await Assert.That((await RefreshAsync(http, first)).StatusCode).IsEqualTo(HttpStatusCode.OK);   // a retry
+
+        time.Now += TimeSpan.FromSeconds(31);
+        var reused = await RefreshAsync(http, first);
+        await Assert.That((await Json(reused)).GetProperty("error").GetString()).IsEqualTo("invalid_grant");
+        await Assert.That((await RefreshAsync(http, second)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That((await PostMcpAsync(http, rotated.GetProperty("access_token").GetString()!)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+
+        await Assert.That((await RefreshAsync(http, otherSession)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Restart_AndTokensFromOlderVersions_KeepSessionsAlive()
+    {
+        string refresh;
+        await using (var before = Server())
+        {
+            var http = Client(before);
+            var (verifier, challenge) = NewPkce();
+            var tokens = await Json(await ExchangeAsync(http, await SignInAsync(http, challenge), verifier));
+            refresh = (await Json(await RefreshAsync(http, tokens.GetProperty("refresh_token").GetString()!))).GetProperty("refresh_token").GetString()!;
+        }
+
+        await using var after = Server();   // nothing remembered
+        var client = Client(after);
+        await Assert.That((await RefreshAsync(client, refresh)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+
+        // A refresh token without family/generation, as older versions issued them.
+        var legacy = new ApcoaFlowMcp.Security.OAuth.CredentialTokenService(Secret).Protect(
+            new(ApcoaFlowMcp.Security.OAuth.TokenKind.Refresh, Email, Password,
+                ApcoaFlowMcp.Security.OAuth.CredentialTokenService.HashApiKey("key-a"), null, null), TimeSpan.FromDays(1));
+        var upgraded = await Json(await RefreshAsync(client, legacy));
+        await Assert.That(await CallGetVehiclesAsync(client, upgraded.GetProperty("access_token").GetString()!)).Contains(FakeApi.LicensePlate);
+        await Assert.That((await RefreshAsync(client, upgraded.GetProperty("refresh_token").GetString()!)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+        // Two rotations back: reuse, even for a legacy token.
+        await Assert.That((await RefreshAsync(client, legacy)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 }

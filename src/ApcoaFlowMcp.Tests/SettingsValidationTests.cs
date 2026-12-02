@@ -132,4 +132,12 @@ public class OAuthSettingsValidationTests
         await Assert.That(Valid(o => o.RefreshTokenLifetime = TimeSpan.Zero)).IsFalse();
         await Assert.That(Valid(o => { o.AccessTokenLifetime = TimeSpan.FromDays(2); o.RefreshTokenLifetime = TimeSpan.FromDays(1); })).IsFalse();
     }
+
+    [Test]
+    public async Task ReuseGrace_Between0And5Minutes()
+    {
+        await Assert.That(Valid(o => o.RefreshTokenReuseGrace = TimeSpan.Zero)).IsTrue();
+        await Assert.That(Valid(o => o.RefreshTokenReuseGrace = TimeSpan.FromSeconds(-1))).IsFalse();
+        await Assert.That(Valid(o => o.RefreshTokenReuseGrace = TimeSpan.FromMinutes(6))).IsFalse();
+    }
 }

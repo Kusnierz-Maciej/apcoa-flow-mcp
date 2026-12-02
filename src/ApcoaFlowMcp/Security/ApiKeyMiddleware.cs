@@ -25,6 +25,7 @@ public class ApiKeyMiddleware
         HttpContext context,
         CredentialTokenService tokens,
         ApiKeyAllowlist allowlist,
+        TokenFamilyStore families,
         ILogger<ApiKeyMiddleware> logger)
     {
         var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
@@ -35,11 +36,12 @@ public class ApiKeyMiddleware
             var token = authHeader["Bearer ".Length..].Trim();
             var payload = tokens.TryUnprotect(token, TokenKind.Access);
 
-            // Kill-switch: the embedded API-key hash must still be in the current allowlist.
-            if (payload is null || !allowlist.IsHashAllowed(payload.ApiKeyHash))
+            // Kill-switch: the embedded API-key hash must still be in the current allowlist, and the sign-in must not
+            // have been ended because one of its codes or refresh tokens was reused.
+            if (payload is null || !allowlist.IsHashAllowed(payload.ApiKeyHash) || families.IsRevoked(payload.FamilyId))
             {
-                logger.LogWarning("Rejected /mcp request: OAuth token invalid, expired, or its API key was revoked.");
-                await Challenge(context);
+                logger.LogWarning("Rejected /mcp request: OAuth token invalid, expired, or its API key or session was revoked.");
+                await Challenge(context, error: "invalid_token");
                 return;
             }
 
@@ -90,13 +92,13 @@ public class ApiKeyMiddleware
     }
 
     /// <summary>Emits 401 + a WWW-Authenticate pointing at the protected-resource metadata so clients re-auth.</summary>
-    private static async Task Challenge(HttpContext context, string? message = null)
+    private static async Task Challenge(HttpContext context, string? message = null, string? error = null)
     {
         var resourceMetadata = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}" +
-                               "/.well-known/oauth-protected-resource";
+                               OAuthEndpoints.ResourceMetadataPath;
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         context.Response.Headers.WWWAuthenticate =
-            $"Bearer resource_metadata=\"{resourceMetadata}\"";
+            (error is null ? "Bearer " : $"Bearer error=\"{error}\", ") + $"resource_metadata=\"{resourceMetadata}\"";
         if (message is not null)
             await context.Response.WriteAsync(message);
     }

@@ -16,7 +16,9 @@ public enum TokenKind
 
 /// <summary>
 /// The decrypted contents of an OAuth token. Carries the APCOA credentials, a salted hash of the API key
-/// (for the allowlist kill-switch), the token kind, and PKCE/redirect binding (codes only).
+/// (for the allowlist kill-switch), the token kind, PKCE/redirect binding (codes only), and the
+/// sign-in it belongs to: <c>FamilyId</c> (one per sign-in, kept across refreshes) and <c>Generation</c> (refresh
+/// tokens: how often it was rotated) — see <see cref="TokenFamilyStore"/>. Tokens from older versions have no family.
 /// </summary>
 public sealed record TokenPayload(
     TokenKind Kind,
@@ -24,7 +26,9 @@ public sealed record TokenPayload(
     string Password,
     string ApiKeyHash,
     string? CodeChallenge,
-    string? RedirectUri);
+    string? RedirectUri,
+    string? FamilyId = null,
+    long Generation = 0);
 
 /// <summary>
 /// Encrypts/decrypts opaque OAuth tokens with AES-256-GCM. Tokens are not readable JWTs: the whole payload
@@ -138,6 +142,10 @@ public sealed class CredentialTokenService
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes("ApcoaFlowMcp.ApiKey\u0000" + apiKey));
         return Convert.ToHexString(bytes);
     }
+
+    /// <summary>A stable family id for a refresh token issued before tokens carried one, so it can be rotated too.</summary>
+    public static string LegacyFamilyId(string refreshToken) =>
+        "legacy-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
 
     // Per-kind additional authenticated data for domain separation between code/access/refresh tokens.
     private static byte[] Aad(TokenKind kind) => Encoding.UTF8.GetBytes($"ApcoaFlowMcp.OAuth.{kind}");
