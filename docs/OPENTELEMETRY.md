@@ -48,7 +48,7 @@ and the outcome (the same value as the `apcoa.outcome` span tag), e.g.
 get_vehicles: 1 vehicle(s) [ABC12345]
 ```
 
-By default (README settings table) the log also has one start + one finished line per HTTP request
+By default ([Configuration](CONFIGURATION.md)) the log also has one start + one finished line per HTTP request
 (`Microsoft.AspNetCore.Hosting.Diagnostics`), each APCOA call with status and duration
 (`System.Net.Http.HttpClient`, query strings shown as `?*`) and each MCP method with its timing and tool result
 (`ModelContextProtocol`). Telemetry export itself stays off unless `Telemetry__Enabled=true`.

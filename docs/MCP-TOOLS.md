@@ -9,6 +9,34 @@ This is the 2.0.0 tool set, for the current APCOA Flow app and its API (parkings
 Italy, Austria, Germany and the UK). Amounts are in the parking's currency as APCOA quotes them; times are the
 parking's local time (UTC, labelled, when the place isn't known).
 
+## Overview
+
+A **parking** is the place; a **session** is parking there.
+
+| Tool | Description |
+|---|---|
+| `get_vehicles` | The vehicles (license plates) on the account, with the default flagged and the user's description. |
+| `find_parkings` | Parkings by name or text (brand like "Biedronka", town like "Tromsø", street, postcode, location code) and/or near a position, through APCOA's own search; near a position nearest first, measured to the parking's outline when it has one. The first 5 results get a short summary: free time, then the prices as the APCOA Flow app shows them (`Up to 1 hour NOK 7.00 · Up to 2 hours NOK 14.00 · Max day price NOK 252.00`). A shop's free time is per car, so it's shown for one car: the account's only car, else the plate you give (without one, an account with several cars gets only the prices and a note asking for a plate). |
+| `get_parking_details` | Everything about one parking: location (address, coordinates, outline), status, how sessions work there (app or plate recognition), usual and longest stay, pricing (the prices as the app shows them and the operator's rules; the free time and what a stay starting now costs hour by hour, for the account's only car or the plate you give), amenities (EV charging, season tickets, pre-booking). |
+| `get_price` | The price of a stay starting now for one of your vehicles (free time included), and how long it can be free. Give a length or an end time (`until`: "18:00"); the start and extend tools take `until` too. |
+| `get_active_sessions` | Running sessions with time left, in the parking's local time. |
+| `get_session_history` | Recent sessions with cost, in the parking's local time. |
+| `start_session` | Start a session. **May cost money**: free starts at once; paid returns the price first (a stay always runs to the longest one at the same price, and says so) and starts on a second call with the exact `confirmedCost` (in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP). No cost limit: the user confirms every paid stay. Paid only with the account's default saved card. |
+| `start_free_session` | Start only if free for the vehicle right now (any free time included); never charges. Defaults to the whole free time. |
+| `start_session_here` / `start_free_session_here` | The same at the parking you're at (nearest by outline or pin); lists the candidates when GPS can't tell two apart. |
+| `extend_session` | Make a running session longer (to the longest end at the same price, e.g. up to a day cap); same price confirmation. |
+| `end_session` | End a running session and report the final cost. |
+
+Tools that take a parking or session id also take the parking's name (`parkingName`; optional on `get_price` and
+`get_parking_details`). It isn't sent to APCOA — it makes the client's permission prompt show *which* parking. Paid
+sessions are only ever charged to the account's **default** payment method, and only when that's a saved card (a
+known limitation: no 3-D Secure, Apple Pay or payment pages).
+
+Amounts are in the parking's currency as APCOA quotes them (PLN, EUR, SEK, NOK, DKK, GBP — parkings in Poland,
+Sweden, Norway, Denmark, Italy, Austria, Germany and the UK), durations in minutes, distances in metres. Times are the
+parking's local time (from its position, so right wherever you are); a time whose place isn't known is in UTC and
+says so. Prompts and known limitations are at the [end](#prompts).
+
 All tool errors come back as `"isError": true` with a plain message, e.g.:
 
 - `APCOA rejected the account's sign-in (the password may have changed). Reconnect this APCOA connector in the AI
@@ -249,3 +277,35 @@ ABC12345 already has a running session: [046ca4c0-…] Targowiska Miejskie Ostr�
 Extended: [046ca4c0-fc81-4506-bb9f-d387b48e3ca8] Targowiska Miejskie Ostrów Wlkp. III - ABC12345, from 21:49 until 22:19 (free).
 Ended the session at Targowiska Miejskie Ostrów Wlkp. III (ABC12345). Final cost: 0.00 PLN.
 ```
+
+## Prompts
+
+Shortcuts you pick yourself (slash commands in Claude Code, the "+" menu in claude.ai); they never run on their own.
+The `plate` argument autocompletes from your vehicles and `parking` from the parkings of your recent sessions:
+
+| Prompt | Does |
+|---|---|
+| `park_free_here` | Free session at the parking you're at (confirms first; never starts a paid one) |
+| `park_free_at` | Free session at a parking you name, e.g. one you used before (confirms first; never paid) |
+| `end_parking` | End the running session after confirming, and report the cost |
+| `parking_costs` | What parking cost this month (or another period), from the session history |
+
+They are defaults: if you have your own instructions or skills for APCOA parking, those should win (the prompt text
+asks the model to prefer them — a hint, not enforced). Turn prompts off with `Prompts__Enabled=false`.
+
+## Known limitations
+
+- **Payment**: paid sessions use only the account's **default** payment method, and only when it's a saved card
+  charged without any extra step. No 3-D Secure, Apple Pay or hosted payment page; set a saved card as the default in
+  the APCOA Flow app.
+- **Sign-in** with e-mail + password needs the e-mail to be verified in the APCOA Flow app.
+- **Pre-pay** parkings charge at start and don't refund an early stop.
+- **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
+- **Pay-on-exit** parkings (barrier car parks: the session has no end time and you pay for the stay when you leave)
+  aren't supported: the start tools refuse them (see [PAY-ON-EXIT-FINDINGS.md](PAY-ON-EXIT-FINDINGS.md)). A running
+  session with no end time is listed with a reminder to end it.
+- **Same price, longer stay** looks at most a day ahead: the parking's hourly prices end at 23 h, and a run that
+  reaches them is checked for a full 24 h with a quote (a day cap counts 24 h from the start); longer stays are still
+  quoted exactly.
+- Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,
+  permits/passes/season tickets, receipts or invoices.

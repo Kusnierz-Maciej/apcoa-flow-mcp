@@ -38,7 +38,7 @@ internal static class LiveApi
     }
 
     /// <summary>
-    /// The test account's second car: the first one that isn't the default. The account needs two cars (README, "Live
+    /// The test account's second car: the first one that isn't the default. The account needs two cars (docs/DEVELOPMENT.md, "Live
     /// tests"): free time is per car and the price rows are the default car's prices, which only a second car can show.
     /// Fails without one.
     /// </summary>

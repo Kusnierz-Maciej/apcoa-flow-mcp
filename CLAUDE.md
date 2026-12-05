@@ -123,7 +123,7 @@ I --method tools/call --tool-name get_vehicles
 - **Safety:** same as the sandbox — read tools freely; session-starting tools only on a `FreeTestParkings` parking
   with a dated 0.00 quote, with the user's OK.
 - For the OAuth sign-in page and other UI, use the Inspector web UI (`npx @modelcontextprotocol/inspector`,
-  transport Streamable HTTP) — see README.
+  transport Streamable HTTP) — see `docs/DEVELOPMENT.md`.
 
 ## Working rules
 
@@ -138,7 +138,9 @@ I --method tools/call --tool-name get_vehicles
 
 Every change that affects behaviour, tools, settings, tests or findings updates **all** Markdown files it touches,
 in the same change — not just the obvious one. Before committing, check each of them against the change:
-`README.md` (tool table, known limitations, settings, tests), `docs/MCP-TOOLS.md` (inputs, outputs, examples),
+`README.md` (capabilities and the short known-limitations list, for users), `docs/MCP-TOOLS.md` (tool table, inputs,
+outputs, examples, prompts, known limitations), `docs/CONFIGURATION.md` (settings), `docs/DEVELOPMENT.md` (tests),
+`docs/AUTHENTICATION.md` (sign-in), `src/ApcoaFlowMcp/docker/README.md` (Compose guide),
 `docs/API-NOTES.md` (dated findings, "Contracts guarded by live tests", "Trusted, not tested"),
 `docs/OPENTELEMETRY.md` (tags, outcomes), `docs/RECON.md` (recon methods and tools), this `CLAUDE.md`, and
 `.claude/skills/*/SKILL.md`. Outside this repo: the guidelines (unofficial-mcp-framework) for new patterns, and the recon repo's plan and draft skill
@@ -153,7 +155,8 @@ When adding or changing any setting:
 2. **Dev overrides in `appsettings.Development.json`** — only values that differ from the default.
 3. **`appsettings.Production.json`** — only values that differ from the default; omit anything that matches.
 4. **`docker/docker-compose.prod.yml`** (clean, generic) and **`docker/docker-compose.synology.yml`** (prod + a `simple` console logging block for `docker logs` on the NAS) — keep a commented reference block with default values so operators can see all knobs in one place. Uncomment to override.
-5. **Document in README** — every operator-facing setting should be described.
+5. **Document in `docs/CONFIGURATION.md`** — every operator-facing setting should be described (the README stays
+   user-facing: what it is, what it can do, running, hosting; technical detail goes to `docs/`).
 
 ## Live API tests = the API contract
 
