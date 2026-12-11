@@ -14,7 +14,8 @@ The three auth methods:
    endpoints and opens a login screen where the user enters an **API key** (from
    `Security__AllowedApiKeys`) plus their **own APCOA email + password** (the e-mail must be verified in the
    APCOA Flow app). Credentials are validated
-   against APCOA at login and then stored only inside an encrypted, client-held session token — never on
+   against APCOA at login (usually 7–8 s, sometimes over a minute: if a reverse proxy in front gives up sooner, just
+   submit the form again, the sign-in goes on in the background) and then stored only inside an encrypted, client-held session token — never on
    the server. Requires `Security__TokenSecret` (min 32 chars) — the key that secures those tokens;
    keep it stable, and note that **changing it invalidates every issued token**. Removing a key from
    `Security__AllowedApiKeys` and restarting likewise ends every session created with it. Sessions

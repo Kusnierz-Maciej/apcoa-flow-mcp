@@ -17,6 +17,7 @@ public static class ScenarioRegistry
         new ParkingPricingScenario(),
         new DayMaxScenario(),
         new CountriesScenario(),
+        new TimingsScenario(),
         new PostPaySessionScenario(),
     ];
 

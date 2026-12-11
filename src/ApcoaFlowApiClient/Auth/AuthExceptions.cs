@@ -11,6 +11,13 @@ public sealed class ApcoaFlowCredentialsRejectedException(string? detail = null)
 public sealed class ApcoaFlowAuthUnavailableException(string? detail = null)
     : Exception("APCOA sign-in is not available right now; try again shortly." + (detail is null ? "" : $" ({detail})"));
 
+/// <summary>
+/// The sign-in is slower than a call may wait (it can take over a minute after a long pause). It goes on in the
+/// background, so a call made a little later finds the token.
+/// </summary>
+public sealed class ApcoaFlowSignInPendingException()
+    : Exception("APCOA sign-in is taking longer than usual and is still running; try again in a minute.");
+
 /// <summary>Finding the auth failures behind Refit's wrapping.</summary>
 public static class ApcoaFlowAuthErrors
 {

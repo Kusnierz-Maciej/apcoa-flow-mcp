@@ -1,5 +1,6 @@
 using ApcoaFlowApiClient;
 using ApcoaFlowApiClient.Auth;
+using ApcoaFlowApiClient.Http;
 using ApcoaFlow.Sandbox.Dumping;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,9 @@ public static class SandboxHost
         services.AddSingleton(credentials);
         services.AddTransient<DumpingHttpHandler>();
         services.AddSingleton<IApcoaFlowCredentialProvider>(new StaticCredentialProvider(credentials));
-        services.AddApcoaFlowApiClient(client => client.AddHttpMessageHandler<DumpingHttpHandler>());
+        services.AddApcoaFlowApiClient(client => client.AddHttpMessageHandler<DumpingHttpHandler>(),
+            resilience: config.GetSection(ApcoaFlowResilienceOptions.Section)); // Resilience__* env vars, e.g. to time slow calls
+        services.Configure<ApcoaFlowResilienceOptions>(o => o.LoginWait = o.LoginTimeout); // wait out a slow sign-in
         return services.BuildServiceProvider();
     }
 

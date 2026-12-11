@@ -26,7 +26,8 @@ public static class StdioHost
         builder.Services.AddSingleton<IValidateOptions<StdioCredentialsOptions>, StdioCredentialsOptionsValidator>();
         builder.Services.AddTransient<IApcoaFlowCredentialProvider, ConfigurationCredentialProvider>();
         builder.Services.AddCachingApcoaFlowApiClient(
-            rateLimit: builder.Configuration.GetSection(ApcoaFlowRateLimitOptions.Section));
+            rateLimit: builder.Configuration.GetSection(ApcoaFlowRateLimitOptions.Section),
+            resilience: builder.Configuration.GetSection(ApcoaFlowResilienceOptions.Section));
         builder.Services.AddScoped<ParkingFinder>();
         builder.Services.AddScoped<Pricing>();
         builder.Services.AddScoped<Sessions>();

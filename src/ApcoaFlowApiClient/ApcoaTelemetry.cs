@@ -36,6 +36,8 @@ public static class ApcoaTelemetry
         public const string DurationMinutes = "apcoa.duration_min";
         public const string DistanceMeters = "apcoa.distance_m";
         public const string RadiusMeters = "apcoa.radius_m";
+        public const string LoginAttempts = "apcoa.login.attempts";
+        public const string LoginAnsweredBy = "apcoa.login.answered_by";
     }
 
     /// <summary>Longest list attribute we record (ids, plates); a count tag carries the full size.</summary>

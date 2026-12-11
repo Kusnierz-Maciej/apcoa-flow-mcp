@@ -17,6 +17,17 @@ services:
       # Client-side rate limit on APCOA calls (login included): a burst, then one call per period.
       #- RateLimit__TokenLimit=10
       #- RateLimit__ReplenishmentPeriod=00:00:01
+      # Time limits and retries of one APCOA request: the whole request (retries and waiting for the rate limit
+      # included), one attempt, extra attempts after a temporary failure (0 = off) and the longest pause before one.
+      #- Resilience__TotalTimeout=00:00:10
+      #- Resilience__AttemptTimeout=00:00:04.5
+      #- Resilience__MaxRetries=2
+      #- Resilience__MaxRetryDelay=00:00:00.5
+      # APCOA sign-in (7-8 s, sometimes over a minute): how long a tool call waits before it answers "try again in a
+      # minute" (the sign-in goes on), when a second sign-in starts next to a silent one, when to give up.
+      #- Resilience__LoginWait=00:00:20
+      #- Resilience__SecondLoginAfter=00:00:30
+      #- Resilience__LoginTimeout=00:01:40
 
       # Security — require an allowlisted MCP API key (set false to drop the key gate; APCOA
       # credentials are still required). When true, at least one Security__AllowedApiKeys__N must be set.

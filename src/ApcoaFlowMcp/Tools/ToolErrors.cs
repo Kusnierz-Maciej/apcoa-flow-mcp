@@ -1,6 +1,7 @@
 using System.Net;
 using ApcoaFlowApiClient;
 using ApcoaFlowApiClient.Auth;
+using ApcoaFlowApiClient.Http;
 using ModelContextProtocol;
 using Refit;
 
@@ -25,6 +26,15 @@ internal static class ToolErrors
         "in the AI client's settings (disconnect and connect it again), or update the credentials it uses, " +
         "then retry.";
 
+    public const string SignInPending =
+        "APCOA's sign-in is taking longer than usual (it can take over a minute after a long pause). It's still running " +
+        "in the background: wait about a minute, then try again.";
+
+    /// <summary>A start, extension or stop whose result is unknown: a blind retry could charge twice.</summary>
+    public const string Uncertain =
+        "APCOA didn't confirm the change, so it may or may not have been made. Don't repeat it yet: call " +
+        "get_active_sessions to check first.";
+
     public static async Task<string> GuardAsync(string tool, ILogger logger, Func<Task<string>> body)
     {
         try
@@ -48,6 +58,8 @@ internal static class ToolErrors
         // Thrown inside the handler chain, so Refit wraps them (ApiRequestException): look through the inner chain.
         if (ApcoaFlowAuthErrors.Find<ApcoaFlowCredentialsRejectedException>(ex) is not null)
             return new("credentials_rejected", CredentialsRejected);
+        if (ApcoaFlowAuthErrors.Find<ApcoaFlowSignInPendingException>(ex) is not null)
+            return new("sign_in_pending", SignInPending);
         if (ApcoaFlowAuthErrors.Find<ApcoaFlowAuthUnavailableException>(ex) is not null)
             return new("unavailable", "APCOA sign-in is not available right now. Try again in a moment.");
 
@@ -58,6 +70,11 @@ internal static class ToolErrors
         if (ApcoaFlowAuthErrors.Find<FormatException>(ex) is not null)
             return new("unreadable_price", "APCOA returned a price in a format this server can't read, so nothing was " +
                 "started or changed. Try again later; if it keeps happening the server needs an update.");
+
+        if (ApcoaFlowAuthErrors.Find<ApcoaFlowUnconfirmedException>(ex) is not null)
+            return new("uncertain", Uncertain);
+        if (ApcoaFlowAuthErrors.Find<ApcoaFlowTimeoutException>(ex) is not null)
+            return new("timeout", "APCOA didn't answer in time. Try again in a moment.");
 
         if (ApcoaFlowAuthErrors.Find<HttpRequestException>(ex) is not null)
             return new("unavailable", "APCOA could not be reached right now. Try again in a moment.");

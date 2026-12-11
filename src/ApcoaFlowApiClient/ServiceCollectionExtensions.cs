@@ -5,31 +5,33 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using Polly;
 using Refit;
 
 namespace ApcoaFlowApiClient;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Named <see cref="HttpClient"/> for <c>/connect/token</c> (no auth handler, same rate limit).</summary>
+    /// <summary>Named <see cref="HttpClient"/> for the password grant on <c>/connect/token</c> (no auth handler, same rate limit).</summary>
     public const string AuthClientName = "ApcoaFlowAuth";
 
-    private const string RateLimitPipeline = "apcoa-rate-limit";
+    /// <summary>Named <see cref="HttpClient"/> for the refresh grant on <c>/connect/token</c>: short time limits and one retry.</summary>
+    public const string RefreshClientName = "ApcoaFlowRefresh";
 
     /// <summary>
     /// Registers <see cref="IApcoaFlowApi"/> with the auth handler, the token client/store, the sign-in validator and
     /// the shared rate limit. The caller registers an <see cref="IApcoaFlowCredentialProvider"/>.
     /// </summary>
     /// <param name="configureClient">
-    /// Appends handlers to both pipelines (API and auth server), innermost, so e.g. the sandbox's dump handler sees each
-    /// physical send, including logins, refreshes and the auth handler's retry.
+    /// Appends handlers to every pipeline (API and auth server), innermost, so e.g. the sandbox's dump handler sees each
+    /// physical send, including logins, refreshes and every retry.
     /// </param>
     /// <param name="rateLimit">The <c>RateLimit</c> section; defaults apply when null.</param>
+    /// <param name="resilience">The <c>Resilience</c> section (time limits, retries); defaults apply when null.</param>
     public static IServiceCollection AddApcoaFlowApiClient(
         this IServiceCollection services,
         Action<IHttpClientBuilder>? configureClient = null,
-        IConfiguration? rateLimit = null)
+        IConfiguration? rateLimit = null,
+        IConfiguration? resilience = null)
     {
         var rateLimitOptions = services.AddOptions<ApcoaFlowRateLimitOptions>();
         if (rateLimit is not null)
@@ -37,6 +39,13 @@ public static class ServiceCollectionExtensions
         rateLimitOptions.ValidateOnStart();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<ApcoaFlowRateLimitOptions>, ApcoaFlowRateLimitOptionsValidator>());
+
+        var resilienceOptions = services.AddOptions<ApcoaFlowResilienceOptions>();
+        if (resilience is not null)
+            resilienceOptions.Bind(resilience);
+        resilienceOptions.ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<ApcoaFlowResilienceOptions>, ApcoaFlowResilienceOptionsValidator>());
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ApcoaFlowRateLimiter>();
@@ -49,20 +58,19 @@ public static class ServiceCollectionExtensions
             .AddRefitClient<IApcoaFlowApi>()
             .ConfigureHttpClient(c => c.BaseAddress = new Uri(ApcoaFlowEndpoints.ApiBaseUrl))
             .AddHttpMessageHandler<ApcoaFlowAuthHandler>();
-        AddRateLimit(api);
+        // Inside the auth handler: each send takes a rate-limit permit, and a sign-in doesn't use up the request's time.
+        api.AddApcoaResilience();
         configureClient?.Invoke(api);
 
-        // The login is slow (~7 s server-side); keep the default 100 s timeout.
+        // The password grant can take over a minute: its time limits are the token store's.
         var auth = services.AddHttpClient(AuthClientName, c => c.BaseAddress = new Uri(ApcoaFlowEndpoints.AuthBaseUrl));
-        AddRateLimit(auth);
+        auth.AddApcoaRateLimitOnly();
         configureClient?.Invoke(auth);
+
+        var refresh = services.AddHttpClient(RefreshClientName, c => c.BaseAddress = new Uri(ApcoaFlowEndpoints.AuthBaseUrl));
+        refresh.AddApcoaResilience(isRefresh: true);
+        configureClient?.Invoke(refresh);
 
         return services;
     }
-
-    // Added after the auth handler, so it sits inside it: every physical send takes a token (the auth handler's retry
-    // included), and the sign-in client has its own pipeline with the same limiter. Over-limit requests queue.
-    private static void AddRateLimit(IHttpClientBuilder builder) =>
-        builder.AddResilienceHandler(RateLimitPipeline, (pipeline, context) =>
-            pipeline.AddRateLimiter(context.ServiceProvider.GetRequiredService<ApcoaFlowRateLimiter>().Limiter));
 }

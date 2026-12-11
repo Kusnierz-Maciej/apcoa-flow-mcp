@@ -1,5 +1,6 @@
 using System.Net;
 using ApcoaFlowApiClient.Api;
+using ApcoaFlowApiClient.Http;
 using ApcoaFlowApiClient.Models;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -344,6 +345,82 @@ public class WriteToolTests
 
         await Assert.That(text).Contains("couldn't confirm it afterwards. Don't start again");
         await api.Received(1).StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    private static ApcoaFlowUnconfirmedException NoAnswer() => new(new TimeoutException());
+
+    [Test]
+    public async Task A_start_without_an_answer_is_reported_as_started_when_the_session_runs()
+    {
+        var api = ForStarts(_ => 0m);
+        api.StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(NoAnswer());
+        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([], [], [StartedSession()]); // shows up a moment later
+
+        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, ParkingName, "ABC12345", 30);
+
+        await Assert.That(text).StartsWith("Started:");
+        await api.Received(1).StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)] // a server error on a start doesn't prove that nothing started
+    public async Task A_start_without_an_answer_or_a_session_says_dont_start_again(bool serverError)
+    {
+        var api = ForStarts(_ => 0m);
+        Exception failure = serverError
+            ? await ApiException.Create(new HttpRequestMessage(HttpMethod.Post, "https://example.invalid/api/v1/sessions/startParking"),
+                HttpMethod.Post, new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("") }, new RefitSettings())
+            : NoAnswer();
+        api.StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(failure);
+        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([]);
+
+        var text = await FakeApi.Tools(api).StartFreeSessionAsync(ParkingId, ParkingName, "ABC12345", 30);
+
+        await Assert.That(text).Contains("didn't confirm the start");
+        await Assert.That(text).Contains("Don't start again");
+        await api.Received(1).StartParkingAsync(Arg.Any<StartParkingRequest>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task An_extension_without_an_answer_is_judged_by_the_sessions_end(bool applied)
+    {
+        var api = ForStarts(_ => 0m);
+        var extended = StartedSession();
+        if (applied) extended.EndDate = Now.AddHours(3);
+        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([StartedSession()], [extended]);
+        api.GetUpdatedPriceAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new PriceQuote { TotalPrice = "PLN 0.00", EndDate = Now.AddMinutes(30).AddSeconds(ci.ArgAt<int>(1)) });
+        api.UpdateParkingDurationAsync(Arg.Any<UpdateParkingDurationRequest>(), Arg.Any<CancellationToken>()).ThrowsAsync(NoAnswer());
+
+        var text = await FakeApi.Tools(api).ExtendSessionAsync("new-session", ParkingName, 30);
+
+        if (applied)
+            await Assert.That(text).StartsWith("Extended:");
+        else
+            await Assert.That(text).Contains("didn't confirm extending").And.Contains("Don't extend again");
+        await api.Received(1).UpdateParkingDurationAsync(Arg.Any<UpdateParkingDurationRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task An_end_without_an_answer_is_only_reported_as_ended_when_the_session_is_gone(bool gone)
+    {
+        var api = ForStarts(_ => 0m);
+        api.GetSessionsAsync(Arg.Any<CancellationToken>()).Returns([StartedSession()], gone ? [] : [StartedSession()]);
+        api.StopParkingAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(NoAnswer());
+        api.GetSessionsHistoryDetailsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new SessionsHistoryDetails { TotalPrice = "PLN 0.00" });
+
+        var text = await FakeApi.Tools(api).EndSessionAsync("new-session", ParkingName);
+
+        if (gone)
+            await Assert.That(text).StartsWith("Ended the session");
+        else
+            await Assert.That(text).Contains("may still be running").And.Contains("Call end_session again");
     }
 
     [Test]

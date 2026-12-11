@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
+using Polly.Timeout;
 
 namespace ApcoaFlowApiClient.Auth;
 
@@ -27,9 +28,9 @@ public readonly record struct TokenGrantOutcome(TokenGrantOutcomeKind Kind, Acce
 }
 
 /// <summary>
-/// The two OAuth grants on <c>{auth}/connect/token</c>: <c>password</c> (log in, a flat ~7 s server-side) and
+/// The two OAuth grants on <c>{auth}/connect/token</c>: <c>password</c> (log in, 7–8 s, sometimes over a minute) and
 /// <c>refresh_token</c> (~0.2 s, rotates the refresh token). No Turnstile and no <c>f-sig</c> on this path
-/// (probed 2026-11-27). Uses the named, rate-limited <see cref="ServiceCollectionExtensions.AuthClientName"/> client.
+/// (probed 2026-11-27). Both named clients share the rate limit; only the refresh one has time limits and a retry.
 /// Never throws for the expected failures; returns a <see cref="TokenGrantOutcome"/>.
 /// </summary>
 public sealed class TokenClient(IHttpClientFactory httpClientFactory, TimeProvider time, ILogger<TokenClient> logger)
@@ -54,7 +55,8 @@ public sealed class TokenClient(IHttpClientFactory httpClientFactory, TimeProvid
 
     private async Task<TokenGrantOutcome> GrantAsync(string grant, Dictionary<string, string> form, CancellationToken ct)
     {
-        var http = httpClientFactory.CreateClient(ServiceCollectionExtensions.AuthClientName);
+        var http = httpClientFactory.CreateClient(grant == "refresh_token"
+            ? ServiceCollectionExtensions.RefreshClientName : ServiceCollectionExtensions.AuthClientName);
         try
         {
             using var response = await http.PostAsync("/connect/token", new FormUrlEncodedContent(form), ct);
@@ -82,7 +84,7 @@ public sealed class TokenClient(IHttpClientFactory httpClientFactory, TimeProvid
         catch (HttpRequestException ex)
         {
             logger.LogWarning(ex, "APCOA {Grant} grant failed with a transport error.", grant);
-            return TokenGrantOutcome.Api($"{grant}: transport error");
+            return TokenGrantOutcome.Api($"{grant}: {(ex.InnerException is TimeoutRejectedException ? "timeout" : "transport error")}");
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {

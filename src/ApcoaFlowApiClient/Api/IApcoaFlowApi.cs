@@ -49,8 +49,8 @@ public interface IApcoaFlowApi
     Task<PriceQuote> GetPriceAsync([Query] PriceQuery query, CancellationToken ct = default);
 
     /// <summary>
-    /// The app's duration presets for a space (shape not modelled yet). Didn't answer within 20–30 s twice
-    /// (2026-11-27): don't rely on it; call it only with a timeout.
+    /// The app's duration presets for a space (shape not modelled yet). No answer within 20–30 s twice
+    /// (2026-11-27), 22.6 s once (2026-12-11): over the client's 10 s limit, so don't rely on it.
     /// </summary>
     [Get("/api/v1/prices/lengthOfStayPresets")]
     Task<System.Text.Json.JsonElement> GetLengthOfStayPresetsAsync([AliasAs("spaceId")] string spaceId,

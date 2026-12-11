@@ -37,6 +37,7 @@ its currency.
   or payment pages).
 - Barrier car parks where you pay when you leave (pay on exit) and plate-recognition parkings can't be started here.
 - Sign-in needs an e-mail and password, with the e-mail verified in the APCOA Flow app.
+- APCOA's sign-in is sometimes slow (over a minute after a long pause): the first request may ask you to try again shortly.
 - Not supported: promo codes, booking ahead, favourites, adding vehicles or payment methods, EV charging,
   permits and season tickets, receipts or invoices.
 

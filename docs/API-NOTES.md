@@ -25,13 +25,17 @@ which day "Max day price" covers, 2026-11-29). `sessions/startParking` also carr
   account e-mail (what this server uses) or the phone number in E.164 (`+48…`), `password`,
   `client_id=flownextapp.prd.nucleus.valuespaces.io`, `scope=offline_access`. No client secret, no bot check on
   this path. → `200 {access_token, token_type: "Bearer", expires_in: 3600, refresh_token}`.
-  - Slow: a flat **~7.2 s** server-side. **The first sign-in of a new account took 71 s**, so the client keeps the
-    default 100 s timeout.
+  - Slow: **~7–8 s** server-side. **The first sign-in after a long pause can take about a minute**: 71 s (2026-11-27,
+    first ever), 54 s (2026-11-29, 17 h after the previous sandbox sign-in), 68.7 s (2026-12-11, after 12 days; 0.37 s of it
+    DNS + connect + TLS), but 11.5 s once after 23 h. Not only new accounts; the cause (per account or the whole
+    server) is unknown, and so is whether a new sign-in would be faster than the stuck one. How the client copes:
+    "Timeouts and retries".
   - Wrong e-mail or password: `400 {"error":"invalid_grant","error_description":"The username/password couple is invalid."}`.
   - E-mail sign-in was only seen on accounts whose e-mail is verified (`users/profile` → `email.status: "approved"`,
     `loginMethods` includes `email`).
 - **Refresh grant**: same endpoint, `grant_type=refresh_token&refresh_token=…&client_id=…` → ~0.15 s, a new 1 h
-  access token and a **rotated** refresh token; the old refresh token was still accepted right after. Its lifetime
+  access token and a **rotated** refresh token; the old refresh token was still accepted right after (so a refresh can
+  be retried). Its lifetime
   is unknown, so the client signs in again whenever a refresh fails.
 - **Access token**: RS256 JWT (`typ at+jwt`), 1 h. The refresh token is encrypted (opaque).
 - **No, invalid or expired token on the API**: `403 {"code":"Unauthenticated","message":"An error has occurred."}`
@@ -50,6 +54,39 @@ Business errors are `{"code": "...", "message": "..."}`; validation errors are A
 | `ParkingSessionInvalidArgument` | 400 | A second start for a plate that has a running session ("The session for the same license plate has already been started."); extending a stopped session ("Only planned or active sessions can be extended."). |
 | `SessionNotFound` | 404 | Stopping an unknown session id; `sessionsHistory/{id}` of a running post-pay session. |
 | `NotFound` | 404 | Generic (e.g. `users/features/{id}` with an unknown id). |
+
+## Timeouts and retries
+
+Measured 2026-12-11 (sandbox `timings`: 243 exchanges, plus ~2,700 recorded since 2026-11-27; no 429 or 5xx in any):
+
+| Call | Typical | Slowest |
+|---|---|---|
+| Most reads | 0.1–0.2 s | 0.8 s |
+| `prices`, `spaces/{id}` | 0.5–0.6 s | 1.9 s |
+| `spaces/{id}` with `priceOptions` 1–23 | 1.9 s | 3.5 s |
+| Refresh grant | 0.2 s | 0.24 s |
+| Password grant | 7–8 s | 71 s (see "Sign-in") |
+| `prices/lengthOfStayPresets` (not used by the server) | > 20 s | — |
+
+Starts, extensions and stops weren't timed. What the client does (`ApcoaFlowResilience`, settings `Resilience__*` in
+[CONFIGURATION.md](CONFIGURATION.md#timeouts-and-retries)):
+
+| Request | In all | One attempt | Retried |
+|---|---|---|---|
+| Reads (`GET`) | 10 s | 4.5 s | twice |
+| Stop | 10 s | 4.5 s | once: a second stop is 204 again |
+| Start, extension | 10 s | 10 s | only when the connection was never made: a repeat could charge twice |
+| Refresh grant | 5 s | 2 s | once, then a password grant |
+| Password grant | 100 s | — | a second one starts **next to** it after 30 s; the first answer counts |
+
+- Retried: connection errors, timeouts, 408 and 5xx. Never 429 or 403; `Retry-After` is ignored (it would break the limit).
+- The 10 s include waiting for the client's own rate limit, but not a sign-in the request needs first.
+- **Sign-in runs in the background**, one per account: a call waits up to 20 s for it, then fails with "try again in a
+  minute" while the sign-in goes on. The OAuth sign-in page waits for the whole sign-in, and its token is kept for the
+  first call.
+- **A start, extension or stop that was sent but not answered** (or answered 5xx) is checked against `sessions` before
+  anything is reported, and is never repeated blindly. Whether the API honours `idempotency-key` on a repeated start
+  is unknown, so it isn't relied on.
 
 ## Account
 

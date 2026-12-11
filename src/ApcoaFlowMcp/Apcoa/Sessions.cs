@@ -1,6 +1,8 @@
 using System.Globalization;
 using ApcoaFlowApiClient;
 using ApcoaFlowApiClient.Api;
+using ApcoaFlowApiClient.Auth;
+using ApcoaFlowApiClient.Http;
 using ApcoaFlowApiClient.Models;
 using Refit;
 
@@ -145,11 +147,25 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         }
 
         var start = Minute(time.GetUtcNow());
-        var started = await Phase("apcoa.start", () => api.StartParkingAsync(new StartParkingRequest
+        StartParkingResponse started;
+        try
         {
-            SpaceId = parking.Id, LicensePlateId = vehicle.Id, PaymentMethodId = card.Method!.Id,
-            StartDate = start, EndDate = start.AddMinutes(duration.Value),
-        }, Guid.NewGuid().ToString(), ct));
+            started = await Phase("apcoa.start", () => api.StartParkingAsync(new StartParkingRequest
+            {
+                SpaceId = parking.Id, LicensePlateId = vehicle.Id, PaymentMethodId = card.Method!.Id,
+                StartDate = start, EndDate = start.AddMinutes(duration.Value),
+            }, Guid.NewGuid().ToString(), ct));
+        }
+        catch (Exception ex) when (IsUnconfirmed(ex))
+        {
+            // Sent, but no answer: the running sessions say whether it worked (none ran for this plate before).
+            logger.LogWarning(ex, "start at {Parking} wasn't confirmed; checking the running sessions", parking.Id);
+            if (await Phase("apcoa.readback", () => WaitForRunningAsync(parking.Id, vehicle.LicensePlate, ct)) is not { } found)
+                return Refused("start_unconfirmed",
+                    $"APCOA didn't confirm the start at {parking.Name}, and no running session shows there yet. It may still " +
+                    "have started. Don't start again: check get_active_sessions in a minute first.");
+            started = new StartParkingResponse { Id = found.Id };
+        }
 
         var sessionId = started.Id;
         string? failure = null;
@@ -227,6 +243,35 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// The change was sent but APCOA may or may not have made it: no answer, or a server error. Anything else (refused,
+    /// never sent) is a plain failure.
+    /// </summary>
+    private static bool IsUnconfirmed(Exception ex) =>
+        ApcoaFlowAuthErrors.Find<ApcoaFlowUnconfirmedException>(ex) is not null ||
+        ApcoaFlowAuthErrors.Find<ApiException>(ex) is { } api && (int)api.StatusCode >= 500;
+
+    /// <summary>The plate's running session at the parking after an unconfirmed start; null when none shows (or can't be read).</summary>
+    private async Task<Session?> WaitForRunningAsync(string parkingId, string licensePlate, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2), time, ct);
+            try
+            {
+                if ((await api.GetSessionsAsync(ct)).FirstOrDefault(s => s.Space?.Id == parkingId &&
+                        Plates.Normalize(s.Vehicle?.LicensePlate) == Plates.Normalize(licensePlate)) is { } running)
+                    return running;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogInformation("reading the running sessions failed ({Error})", ex.Message);
+                return null; // the read has its own retries: APCOA is down, don't make the user wait
+            }
+        }
+        return null;
     }
 
     /// <summary>Polls an asynchronous start for up to ~30 s; null if it never settled.</summary>
@@ -354,13 +399,24 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
             ApcoaTelemetry.Tag(ApcoaTelemetry.Tags.DurationMinutes, minutes);
         }
 
-        var answer = await Phase("apcoa.extend", () => api.UpdateParkingDurationAsync(new UpdateParkingDurationRequest
+        UpdateParkingDurationResponse? body = null; // also null for an empty body (a free extension, 2026-11-27)
+        var confirmed = true;
+        try
         {
-            SessionId = session.Id, NewEnd = newEnd, PaymentMethodId = card.Method!.Id,
-        }, ct));
-        if (!answer.IsSuccessStatusCode)
-            throw (Exception?)answer.Error ?? new HttpRequestException($"updateParkingDuration: HTTP {(int?)answer.StatusCode}");
-        var body = answer.Content; // null for an empty body (a free extension, 2026-11-27)
+            var answer = await Phase("apcoa.extend", () => api.UpdateParkingDurationAsync(new UpdateParkingDurationRequest
+            {
+                SessionId = session.Id, NewEnd = newEnd, PaymentMethodId = card.Method!.Id,
+            }, ct));
+            if (!answer.IsSuccessStatusCode)
+                throw (Exception?)answer.Error ?? new HttpRequestException($"updateParkingDuration: HTTP {(int?)answer.StatusCode}");
+            body = answer.Content;
+        }
+        catch (Exception ex) when (IsUnconfirmed(ex))
+        {
+            // Sent, but no answer: the session's end says whether it worked.
+            logger.LogWarning(ex, "extending {Session} wasn't confirmed; checking its end", session.Id);
+            confirmed = false;
+        }
         if (body is not null)
             logger.LogInformation("extend {Session} answered status {Status}, pending {Pending}, failure {Failure}",
                 session.Id, body.Status, body.PendingId, body.FailureReason);
@@ -397,8 +453,8 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         }
         if (updated is null)
             return Refused("extend_unconfirmed",
-                $"APCOA accepted extending the session at {session.Space?.Name} until {At(newEnd)} ({paid}), but " +
-                "the new end isn't showing yet. Don't extend again: check get_active_sessions in a moment.", session.Id);
+                $"APCOA {(confirmed ? "accepted" : "didn't confirm")} extending the session at {session.Space?.Name} until {At(newEnd)} ({paid}), " +
+                $"{(confirmed ? "but" : "and")} the new end isn't showing yet. Don't extend again: check get_active_sessions in a moment.", session.Id);
         var stretchNote = minutes > requestedMinutes
             ? $" Extended until {At(newEnd)} instead of {At(requestedEnd)}: it cost the same."
             : "";
@@ -408,12 +464,13 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
 
     /// <summary>
     /// The running session once its end has moved past <paramref name="oldEnd"/> and reached <paramref name="newEnd"/>
-    /// (with a few seconds' slack, never more than half the extension); null after ~20 s. Each read is retried on its own.
+    /// (with a few seconds' slack, never more than half the extension); null after ~20 s (a slow read may add its own time).
     /// </summary>
     private async Task<Session?> WaitForEndAsync(string sessionId, DateTimeOffset? oldEnd, DateTimeOffset newEnd, int minutes, CancellationToken ct)
     {
         var slack = TimeSpan.FromSeconds(Math.Min(30, minutes * 30));
-        for (var attempt = 0; attempt < 10; attempt++)
+        var began = time.GetUtcNow();
+        for (var attempt = 0; attempt < 10 && time.GetUtcNow() - began < TimeSpan.FromSeconds(20); attempt++)
         {
             if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2), time, ct);
             try
@@ -445,11 +502,27 @@ public sealed class Sessions(IApcoaFlowApi api, Pricing pricing, TimeProvider ti
         if (!session.SessionCanBeStopped)
             return Refused("not_stoppable", $"{Describe(session)} can't be stopped early; it ends by itself at its end time.");
 
-        await Phase("apcoa.stop", () => api.StopParkingAsync(id, ct));
+        try
+        {
+            await Phase("apcoa.stop", () => api.StopParkingAsync(id, ct));
+        }
+        catch (Exception ex) when (IsUnconfirmed(ex))
+        {
+            // Sent, but no answer: ended when it's no longer listed. Never say "ended" while it may still cost money.
+            logger.LogWarning(ex, "ending {Session} wasn't confirmed; checking the running sessions", id);
+            bool ended;
+            try { ended = (await Phase("apcoa.readback", () => api.GetSessionsAsync(ct))).All(s => s.Id != id); }
+            catch (Exception read) when (read is not OperationCanceledException) { ended = false; }
+            if (!ended)
+                return Refused("end_unconfirmed",
+                    $"APCOA didn't confirm ending the session at {session.Space?.Name ?? "the parking"} ({session.Vehicle?.LicensePlate}): " +
+                    "it may still be running. Call end_session again (that's safe), and check get_active_sessions.", id);
+        }
 
         // The bill can take a moment (post-pay sessions are charged now): wait until history has it settled.
         Money? cost = null;
-        for (var attempt = 0; attempt < 6 && cost is null; attempt++)
+        var stopped = time.GetUtcNow();
+        for (var attempt = 0; attempt < 6 && cost is null && time.GetUtcNow() - stopped < TimeSpan.FromSeconds(15); attempt++)
         {
             if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2), time, ct);
             try

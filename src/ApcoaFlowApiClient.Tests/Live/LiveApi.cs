@@ -171,6 +171,8 @@ internal static class LiveApi
         services.AddLogging();
         services.AddSingleton<IApcoaFlowCredentialProvider>(new Static(credentials));
         services.AddApcoaFlowApiClient();
+        // The day's first sign-in can take over a minute: wait for it instead of failing like a tool call would.
+        services.Configure<ApcoaFlowResilienceOptions>(o => o.LoginWait = o.LoginTimeout);
         return (services.BuildServiceProvider(), credentials);
     }
 

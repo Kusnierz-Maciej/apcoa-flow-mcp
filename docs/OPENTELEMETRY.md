@@ -113,15 +113,21 @@ passwords, tokens or payloads are recorded. Plates and the account email are per
 | `apcoa.outcome` | Error? |
 |---|---|
 | `ok` (read tools), `started`, `extended`, `stopped`, `quote` (paid, awaiting the user's confirmation), `not_free` (free-only tool at a paid parking) | no |
-| `start_unconfirmed`, `start_failed` (a pending paid start that APCOA reported as failed), `extend_unconfirmed`, `extend_failed`, `not_startable`, `plate_not_registered`, `session_already_active`, `no_payment_method`, `default_not_a_card`, `cost_mismatch`, `exceeds_max_duration`, `bad_duration`, `payment_action_required`, `session_not_found`, `not_extendable`, `not_stoppable`, `no_parking_nearby`, `ambiguous_location`, `missing_input`, `credentials_rejected` | yes |
+| `start_unconfirmed` (also: no answer and no session showing), `start_failed` (a pending paid start that APCOA reported as failed), `extend_unconfirmed`, `extend_failed`, `end_unconfirmed`, `not_startable`, `plate_not_registered`, `session_already_active`, `no_payment_method`, `default_not_a_card`, `cost_mismatch`, `exceeds_max_duration`, `bad_duration`, `payment_action_required`, `session_not_found`, `not_extendable`, `not_stoppable`, `no_parking_nearby`, `ambiguous_location`, `missing_input`, `credentials_rejected` | yes |
 
 API failures that end a tool with an error (`ToolErrors` in `Tools/ToolErrors.cs`) also mark the span
 **Error** with one of `credentials_rejected`, `session_not_found`, `session_refused`, `unreadable_price`, `not_found`, `forbidden`,
-`rate_limited`, `unavailable`, `rejected_request`; the model gets a plain-language message instead of the SDK's opaque
+`rate_limited`, `unavailable`, `timeout`, `sign_in_pending` (a slow sign-in, still running), `uncertain` (a change APCOA
+didn't confirm), `rejected_request`; the model gets a plain-language message instead of the SDK's opaque
 "An error occurred invoking …".
 
 A refused token (`403 Unauthenticated`, or 401) adds an `apcoa.token_rejected_retrying` event to the tool span
-(explains the duplicate HTTP span that follows: the same request re-sent with a renewed token).
+(explains the duplicate HTTP span that follows: the same request re-sent with a renewed token). Each retry after a
+timeout, connection error or 5xx adds an `apcoa.retrying` event (`url.path`, `reason`).
+
+`apcoa.login` runs in the background, so it can outlast the tool span that started it. It carries `apcoa.login.attempts`
+(2 when the first sign-in was still silent after 30 s) and `apcoa.login.answered_by` (1 or 2): if the second one keeps
+winning, cancelling the first and retrying would be enough.
 
 **One trace per chat turn.** If the client propagates W3C trace context — `traceparent` in `params._meta`
 (SEP-414) or the HTTP `traceparent` header — the server continues the client's trace (the MCP SDK and ASP.NET Core

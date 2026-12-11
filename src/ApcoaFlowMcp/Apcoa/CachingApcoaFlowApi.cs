@@ -79,10 +79,11 @@ public sealed class CachingApcoaFlowApi(IApcoaFlowApi inner) : IApcoaFlowApi
 /// <summary>Registers the API client wrapped in <see cref="CachingApcoaFlowApi"/> — the only way the server registers it.</summary>
 public static class CachingApcoaFlowApiRegistration
 {
-    public static IServiceCollection AddCachingApcoaFlowApiClient(this IServiceCollection services, IConfiguration? rateLimit = null)
+    public static IServiceCollection AddCachingApcoaFlowApiClient(this IServiceCollection services,
+        IConfiguration? rateLimit = null, IConfiguration? resilience = null)
     {
 #pragma warning disable RS0030 // the one allowed use: the plain client, wrapped right below
-        services.AddApcoaFlowApiClient(rateLimit: rateLimit);
+        services.AddApcoaFlowApiClient(rateLimit: rateLimit, resilience: resilience);
 #pragma warning restore RS0030
         var plain = services.Last(d => d.ServiceType == typeof(IApcoaFlowApi));
         services.Remove(plain);

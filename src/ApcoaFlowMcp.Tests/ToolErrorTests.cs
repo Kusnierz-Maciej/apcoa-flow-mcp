@@ -1,5 +1,6 @@
 using System.Net;
 using ApcoaFlowApiClient.Auth;
+using ApcoaFlowApiClient.Http;
 using ApcoaFlowMcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -52,6 +53,19 @@ public class ToolErrorTests
 
         await Assert.That(ToolErrors.Map(rejected)!.Outcome).IsEqualTo("credentials_rejected");
         await Assert.That(ToolErrors.Map(unavailable)!.Outcome).IsEqualTo("unavailable");
+    }
+
+    [Test]
+    public async Task Timeouts_SlowSignIn_AndUnconfirmedChanges_HaveTheirOwnMessages()
+    {
+        // Wrapped, as Refit does.
+        static ToolErrors.Mapped Map(Exception inner) => ToolErrors.Map(new InvalidOperationException("outer", inner))!;
+
+        await Assert.That(Map(new ApcoaFlowTimeoutException(new Exception())).Outcome).IsEqualTo("timeout");
+        await Assert.That(Map(new ApcoaFlowSignInPendingException()).Outcome).IsEqualTo("sign_in_pending");
+        await Assert.That(Map(new ApcoaFlowSignInPendingException()).Message).Contains("wait about a minute");
+        await Assert.That(Map(new ApcoaFlowUnconfirmedException(new Exception())).Outcome).IsEqualTo("uncertain");
+        await Assert.That(Map(new ApcoaFlowUnconfirmedException(new Exception())).Message).Contains("Don't repeat it");
     }
 
     [Test]

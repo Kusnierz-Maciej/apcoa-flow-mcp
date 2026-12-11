@@ -48,7 +48,8 @@ path at the end — read the `.http` files there to analyse the issue.
   shopping centres, churches, cemeteries — for free time now and at next week's Monday 03:25 / Wednesday 14:00 /
   Saturday 10:00, flags post-pay; refreshes the live tests' `FreeTestParkings`), `investigate-parking` (one parking,
   `SANDBOX_PARKING_ID=<id>`: details, rules, price rows, payment methods, quotes now and on each weekday),
-  `paid-candidates` (cheap parkings that charge now, quotes only), `expired-token` (~66 min, run in the background).
+  `paid-candidates` (cheap parkings that charge now, quotes only), `timings` (latency of every read call,
+  logins first / warm, idle connection, burst; ~11 min, `SANDBOX_ROUNDS`; needs `Resilience__*` overrides for raw times, see its header), `expired-token` (~66 min, run in the background).
   **`postpay-session` WRITES and may cost money**: one real post-pay session at `SANDBOX_PARKING_ID`
   (`SANDBOX_ALLOW_PAID=yes`, `SANDBOX_PLAN_MINUTES` ≤ 60, optional `SANDBOX_STOP_AFTER_MINUTES`), watched every minute
   with `PROGRESS` lines and the time left, then the bill. Run it only with the user's OK for that run, after telling
@@ -63,7 +64,8 @@ path at the end — read the `.http` files there to analyse the issue.
   `tools/recon/extract/`. Raw captures go to the gitignored `tools/recon/captures/` and `tools/recon/work/`.
 - The dump handler is attached as the innermost handler on both the BFF and the auth-server clients via the
   optional `configureClient` hook on `AddApcoaFlowApiClient`, so it captures each physical send — including logins,
-  refreshes and the auth handler's retry after a refused token.
+  refreshes, the auth handler's retry after a refused token and the retries of `ApcoaFlowResilience`. The client's time
+  limits apply in the sandbox too (except that it waits out a slow sign-in); override them with `Resilience__*` env vars.
 - Credentials: user-secrets id `apcoa-flow-api-tests` (shared with the live tests)
   or `ApcoaFlow__Email` / `ApcoaFlow__Password` env vars.
 - User-secrets: `apcoa-flow-api-tests` (live tests + sandbox) and `apcoa-flow-mcp` (host) hold the **same

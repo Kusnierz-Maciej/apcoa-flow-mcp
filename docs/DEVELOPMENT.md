@@ -84,7 +84,7 @@ Tests use TUnit (run via Microsoft.Testing.Platform) and come in three kinds:
   uses), tool errors, annotations and schemas, telemetry tags, the startup settings validators, and the whole OAuth
   flow against an in-memory server. No credentials, no network.
 - **Offline** (`ApcoaFlowApiClient.Tests`, no `LiveApi` category) — the API client against a fake network: sign-in,
-  token refresh and re-login, the retry after a refused token, request and response formats. No credentials, no
+  token refresh and re-login, the retry after a refused token, time limits, retries and slow sign-ins (`ResilienceTests`), request and response formats. No credentials, no
   network.
 - **Live** (`[Category("LiveApi")]`) — exercise the real APCOA Flow API to catch upstream changes. These need
   credentials and are opt-in; they never run unless you filter them in.

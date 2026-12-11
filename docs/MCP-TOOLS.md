@@ -42,6 +42,9 @@ All tool errors come back as `"isError": true` with a plain message, e.g.:
 - `APCOA rejected the account's sign-in (the password may have changed). Reconnect this APCOA connector in the AI
   client's settings (disconnect and connect it again), or update the credentials it uses, then retry.`
 - `APCOA is temporarily unavailable (HTTP 503). Try again in a moment.`
+- `APCOA didn't answer in time. Try again in a moment.` (after about 10 s, retries included)
+- `APCOA's sign-in is taking longer than usual (it can take over a minute after a long pause). It's still running in the
+  background: wait about a minute, then try again.`
 
 ## `get_vehicles`
 
@@ -258,7 +261,9 @@ id), not free, over the free window, price changed since the quote, default paym
 a saved card, longer than the parking allows, no parking nearby, too close to call. If a paid start ever comes back
 needing an interactive payment step (3-D Secure), the session is ended at once and the tool says so. If APCOA accepted
 a start or an extension but the server couldn't read the result back, the tool says so and that it must **not** be
-repeated (check `get_active_sessions`): a retry could charge twice.
+repeated (check `get_active_sessions`): a retry could charge twice. The same when a start or an extension got no
+answer at all: the server looks at the running sessions first, reports it as done if it shows there, and otherwise says
+it isn't confirmed. An unconfirmed `end_session` is checked the same way; that one is safe to call again.
 
 ```
 Started: [046ca4c0-fc81-4506-bb9f-d387b48e3ca8] Targowiska Miejskie Ostrów Wlkp. III - ABC12345, from 21:49 until 22:04 (free).
@@ -299,6 +304,8 @@ asks the model to prefer them — a hint, not enforced). Turn prompts off with `
   charged without any extra step. No 3-D Secure, Apple Pay or hosted payment page; set a saved card as the default in
   the APCOA Flow app.
 - **Sign-in** with e-mail + password needs the e-mail to be verified in the APCOA Flow app.
+- **APCOA's sign-in is slow**: 7–8 s, and sometimes over a minute after a long pause. A tool call waits 20 s for it, then
+  asks to try again in a minute; the sign-in goes on in the background.
 - **Pre-pay** parkings charge at start and don't refund an early stop.
 - **Plate-recognition** parkings start and end sessions by themselves; the start tools refuse there.
 - **Pay-on-exit** parkings (barrier car parks: the session has no end time and you pay for the stay when you leave)
