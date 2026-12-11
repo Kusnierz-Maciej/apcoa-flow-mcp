@@ -156,12 +156,13 @@ public class FreeOptionsContractTests
     /// <summary>
     /// The countries with parkings on the map today, by their time zone (one zone per country here). UPDATE THIS LIST
     /// when APCOA Flow adds or leaves a country: a new one is a <see cref="LiveApi.Warn"/> (shown even on a passing run), a missing one fails
-    /// the test (CLAUDE.md, "Live API tests"). Last checked 2026-11-28 (5,504 pins).
+    /// the test (CLAUDE.md, "Live API tests"). Last checked 2026-12-11 (5,642 pins; Ireland is new).
     /// </summary>
     private static readonly Dictionary<string, string> CountriesByZone = new()
     {
         ["Europe/Warsaw"] = "PL", ["Europe/Stockholm"] = "SE", ["Europe/Oslo"] = "NO", ["Europe/Copenhagen"] = "DK",
         ["Europe/London"] = "GB", ["Europe/Rome"] = "IT", ["Europe/Vienna"] = "AT", ["Europe/Berlin"] = "DE",
+        ["Europe/Dublin"] = "IE",
     };
 
     [Test]
@@ -199,7 +200,7 @@ public class FreeOptionsContractTests
     public async Task Prices_in_every_country_parse_with_their_currency()
     {
         // One parking per country (by its time zone) from the zoomed-out map: its price rows and a 1-hour quote for
-        // the test car parse as "<CUR> 0.00" (2026-11-28: PLN, EUR, SEK, NOK, DKK, GBP; a GB parking has no rows).
+        // the test car parse as "<CUR> 0.00" (2026-11-28: PLN, EUR, SEK, NOK, DKK, GBP; the GB and IE ones checked have no rows).
         var api = LiveApi.Api;
         var car = LiveApi.FirstRegisteredCar(await api.GetVehiclesAsync());
         var pins = await api.GetSpacesByBoundingBoxAsync(new BoundingBoxQuery

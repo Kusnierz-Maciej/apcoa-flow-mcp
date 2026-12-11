@@ -16,7 +16,7 @@ assistants new tools.
 ## What it can do
 
 - **Find parkings** by name, brand ("Biedronka"), town, street or near you, with their free time and prices as the
-  APCOA Flow app shows them. Parkings in Poland, Sweden, Norway, Denmark, Italy, Austria, Germany and the UK.
+  APCOA Flow app shows them. Parkings in Poland, Sweden, Norway, Denmark, Italy, Austria, Germany, Ireland and the UK.
 - **Check the price** of a stay before you start, including any free time for your car.
 - **Start a session**: a free one with no risk of paying, a paid one after you confirm the exact price, or one at
   the parking you're at right now.

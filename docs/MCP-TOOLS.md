@@ -6,7 +6,7 @@ API's naming, except that a parking (the API's "space") is always called a parki
 session is parking there.
 
 This is the 2.0.0 tool set, for the current APCOA Flow app and its API (parkings in Poland, Sweden, Norway, Denmark,
-Italy, Austria, Germany and the UK). Amounts are in the parking's currency as APCOA quotes them; times are the
+Italy, Austria, Germany, Ireland and the UK). Amounts are in the parking's currency as APCOA quotes them; times are the
 parking's local time (UTC, labelled, when the place isn't known).
 
 ## Overview
@@ -33,7 +33,7 @@ sessions are only ever charged to the account's **default** payment method, and 
 known limitation: no 3-D Secure, Apple Pay or payment pages).
 
 Amounts are in the parking's currency as APCOA quotes them (PLN, EUR, SEK, NOK, DKK, GBP — parkings in Poland,
-Sweden, Norway, Denmark, Italy, Austria, Germany and the UK), durations in minutes, distances in metres. Times are the
+Sweden, Norway, Denmark, Italy, Austria, Germany, Ireland and the UK), durations in minutes, distances in metres. Times are the
 parking's local time (from its position, so right wherever you are); a time whose place isn't known is in UTC and
 says so. Prompts and known limitations are at the [end](#prompts).
 

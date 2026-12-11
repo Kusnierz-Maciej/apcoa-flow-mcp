@@ -119,7 +119,7 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
 - `GET /api/v1/spaces/getByBoundingBox?NELatitude&NELongitude&SWLatitude&SWLongitude&Zoom` → map pins `[{id, name,
   coordinates, parkingType: "startStop" | "anpr", chargingType, mapPinImage, geoBorder, isMunicipality}]`
   (`[]` for an empty view, 500 without parameters). `Zoom` changes nothing and there's no cap: the whole of Poland
-  returns all 525 pins (2026-11-27), a Europe-wide box all 5,504 (2026-11-28: PL, SE, NO, DK, GB, IT, AT, DE — pinned
+  returns all 525 pins (2026-11-27), a Europe-wide box all 5,642 (2026-12-11: PL, SE, NO, DK, GB, IT, AT, DE, IE — pinned
   by a live test; 3 pins have wrong, at-sea coordinates).
   - **`geoBorder`** is the space's outline, when it has one (78 of 525 Polish spaces, 2026-11-27):
     `{coordinates: [{latitude, longitude}, …], color: null}`, a closed ring (last point = first). Only these pins
@@ -131,9 +131,9 @@ Parking places are **spaces**, with GUID ids. There's no offline dataset: the ap
   - **Tariff table** (`prices`): the readable rows. The plain call gives hours 1, 2 and 24: "Up to 1 hour", "Up to 2
     hours" (dated: a stay of that length starting now) and "Max day price" (hour 24, below). Prices are "<CUR> 0.00"
     in the parking's currency: PLN, EUR, SEK, NOK, DKK, GBP (sandbox `countries`); labels are English everywhere,
-    `description` (the operator's rules) is in the local language. A UK parking had no rows at all (quotes work). Most
+    `description` (the operator's rules) is in the local language. A UK and an Irish parking had no rows at all (quotes work). Most
     non-Polish parkings quote `prepaymentMode: "none"` (charged at the end); `allowedPSPs` vary (`stripe`; Norway also
-    `vipps`, `nets`; UK `nmi`). The rows for hours 1, 2 and 24 are shown to the user as the server wrote them (label
+    `vipps`, `nets`; UK and Ireland `nmi`). The rows for hours 1, 2 and 24 are shown to the user as the server wrote them (label
     and price), like the app does.
   - **`priceOptions`** (2026-11-28, from the app code; sandbox `parking-pricing`): whole hours, repeated
     (`?priceOptions=1&priceOptions=2…`), replace the rows with one "Up to N hours" row per hour asked — the dated price

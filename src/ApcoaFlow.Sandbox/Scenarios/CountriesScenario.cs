@@ -19,6 +19,8 @@ namespace ApcoaFlow.Sandbox.Scenarios;
 /// FOUND (2026-11-28): accounts have no currency (profile: no currency/country); the parking's tariff sets it. APCOA's
 /// own per-currency limit (users/settings autoPayment) is the ANPR automatic payment limit for camera parkings only —
 /// not used by the server (see API-NOTES).
+/// FOUND (2026-12-11): IE is new (11 pins). The one checked (Douglas East Village, Cork): EUR, like GB no price rows and
+/// PSP nmi, a 1-hour quote works (EUR 1.90, prepaymentMode "none").
 /// </summary>
 public sealed class CountriesScenario : IScenario
 {
